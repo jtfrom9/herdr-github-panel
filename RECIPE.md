@@ -38,9 +38,10 @@ toggles it to the right of the focused pane in any layout.
   `canvas` box, rendered as Markdown, selectable; template comments removed,
   "No description." when empty) and tints the row `selected`; ↗ at the row's
   right opens it in the browser. Clicking an Actions run opens it.
-- **Sizes**: Pull requests and Issues take their natural height and scroll
-  together if they outgrow the pane; an open Actions takes the rest (at least
-  140px) and scrolls on its own.
+- **Sizes**: Pull requests and Issues get up to the height they need
+  (`topHeight`: headers 28, rows 56, search 40, pin chips 28, an open
+  description 320) and scroll past it; an open Actions takes all the rest (at
+  least 140px) and scrolls on its own.
 - **Messages** in `dim` 12px: "Looking for the repository…",
   "Not a GitHub repository: <folder>" with gh's first error line, "Loading …",
   "No open pull requests" / "No issues match" / "No workflow runs", or the
@@ -103,6 +104,9 @@ toggles it to the right of the focused pane in any layout.
 
 ## Watch out
 
+- **`overflow_y_scrollbar()` wraps its element**, so flex sizing set on it
+  never reaches the layout: size a plain outer box and fill it with an
+  absolutely placed `overflow_y_scroll()` list plus `Scrollbar.vertical(id)`.
 - **Write `mod.json` before `main.js`.** A mod folder without
   `"place": "none"` gets docked into the shown layout.
 - **The folder comes from Herdr.** If a terminal's foreground process never

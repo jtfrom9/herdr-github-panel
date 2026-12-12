@@ -5,9 +5,9 @@
 //   overlay copy  `mod.open:github-panel` (a key): toggles the panel's pane in the shown tab,
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -385,17 +385,27 @@ export default class GithubPanel extends View {
       div().text_size(11).text_color(t.muted).child(`${this.page + 1}/${pages}`),
       this.iconBtn("issues-next", "▶", t, (cx) => { this.page++; cx.notify(); }, this.page < pages - 1),
     ] : [];
-    // PRs and Issues take their natural height (scrolling together if they outgrow the
-    // pane); Actions takes what is left, with its own scroll.
-    const top = v_flex().id("gh-top").flex_shrink(1).min_h(0).overflow_y_scrollbar()
-      .child(this.sectionHeader("prs", this.data.prs?.length, t, [this.stateSwitch("prs", t)]))
-      .when(this.open.prs, (e) => e.child(this.prsBody(t)))
-      .child(this.sectionHeader("issues", issues?.length, t, [...paging, this.stateSwitch("issues", t)]))
-      .when(this.open.issues, (e) => e.child(this.issuesBody(t)));
+    // PRs and Issues get up to the height they need (and scroll past it); Actions takes the
+    // rest. overflow_y_scroll() wraps its element, so flex sizing is set on a plain outer
+    // box and the scrolled list fills it absolutely (as the changes mod does).
+    const scroller = (id, box, content) => box.relative()
+      .child(v_flex().id(id).absolute().inset_0().overflow_y_scroll().child(content))
+      .child(Scrollbar.vertical(id).absolute().inset_0());
+    const need = topHeight({
+      prsOpen: this.open.prs, issuesOpen: this.open.issues,
+      prs: this.data.prs?.length ?? 0, issues: pageOf(issues ?? [], this.page).length,
+      pins: this.pins.length > 0, expanded: this.expanded.size,
+    });
+    const top = scroller("gh-top", div().flex_1().flex_grow(4).min_h(0).max_h(need),
+      v_flex()
+        .child(this.sectionHeader("prs", this.data.prs?.length, t, [this.stateSwitch("prs", t)]))
+        .when(this.open.prs, (e) => e.child(this.prsBody(t)))
+        .child(this.sectionHeader("issues", issues?.length, t, [...paging, this.stateSwitch("issues", t)]))
+        .when(this.open.issues, (e) => e.child(this.issuesBody(t))));
     const actions = v_flex().flex_none()
       .when(this.open.actions, (e) => e.flex_1().min_h(140))
       .child(this.sectionHeader("actions", this.data.actions?.length, t))
-      .when(this.open.actions, (e) => e.child(v_flex().id("gh-actions").flex_1().min_h(0).overflow_y_scrollbar().child(this.actionsBody(t))));
+      .when(this.open.actions, (e) => e.child(scroller("gh-actions", div().flex_1().min_h(0), this.actionsBody(t))));
     return root.child(top).child(actions);
   }
 }

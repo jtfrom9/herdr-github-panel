@@ -158,3 +158,13 @@ export function runTime(run, now = Date.now()) {
   const since = ago(run.updatedAt, now);
   return { kind: "ended", text: since === "now" ? "just now" : `${since} ago`, took: span(end - start) };
 }
+
+// Upper bound on the height the PR and Issues sections need: section headers 28, a row 56
+// (a little over two lines), an empty message 34, the search row 40, pin chips 28, an open
+// description 320. Over-estimating only gives Actions less room; the sections still scroll.
+export function topHeight({ prsOpen, issuesOpen, prs = 0, issues = 0, pins = false, expanded = 0 }) {
+  let h = 2 * 28;
+  if (prsOpen) h += prs ? prs * 56 : 34;
+  if (issuesOpen) h += 40 + (pins ? 28 : 0) + (issues ? issues * 56 : 34);
+  return h + expanded * 320;
+}

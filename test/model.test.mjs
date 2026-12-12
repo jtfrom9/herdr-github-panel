@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -163,4 +163,16 @@ test("runTime: elapsed while running, since-end and duration once stopped", () =
     { kind: "ended", text: "2h ago", took: "1m30s" });
   assert.deepEqual(runTime({ status: "completed", conclusion: "failure", startedAt: "2026-12-12T11:59:00Z", updatedAt: "2026-12-12T11:59:50Z" }, now),
     { kind: "ended", text: "just now", took: "50s" });
+});
+
+test("topHeight: room PRs and Issues need, so Actions gets the rest", () => {
+  // both closed: two section headers
+  assert.equal(topHeight({ prsOpen: false, issuesOpen: false }), 56);
+  // open, empty: headers, one message line each, the search row
+  assert.equal(topHeight({ prsOpen: true, issuesOpen: true, prs: 0, issues: 0, pins: false, expanded: 0 }), 56 + 34 + 40 + 34);
+  // rows, a pin chip row and an open description
+  assert.equal(topHeight({ prsOpen: true, issuesOpen: true, prs: 3, issues: 10, pins: true, expanded: 1 }),
+    56 + 3 * 56 + 40 + 28 + 10 * 56 + 320);
+  // closed sections ignore their rows
+  assert.equal(topHeight({ prsOpen: false, issuesOpen: true, prs: 50, issues: 2, pins: false, expanded: 0 }), 56 + 40 + 2 * 56);
 });
