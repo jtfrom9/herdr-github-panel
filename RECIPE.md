@@ -40,11 +40,19 @@ toggles it to the right of the focused pane in any layout.
     the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
     plain `dim` time since it ended (`2h ago`). Second line: the state word,
     `took 1m30s` once stopped, `workflow · branch · event`, and who ran it
-    (`muted`).
+    (`muted`). ↗ at the row's right opens the run on GitHub.
 - **PR and issue rows**: clicking one shows its description under it (in a
   `canvas` box, rendered as Markdown, selectable; template comments removed,
   "No description." when empty) and tints the row `selected`; ↗ at the row's
-  right opens it in the browser. Clicking an Actions run opens it.
+  right opens it in the browser.
+- **Actions rows**: clicking one tints it `selected` and shows its jobs under
+  it in a `canvas` box (11px): the state mark, the job name (semibold while
+  running), steps done `4/7` (`muted`) while running, its time in `dim`
+  (elapsed while running, how long it took once done, nothing while queued),
+  and a small ↗ that opens the job's log. A running or failed job lists its
+  steps below it (10px, indented 28px): mark, name, time; the running or
+  failed step in `foreground`, the rest `dim`. "Loading jobs…", "No jobs" or
+  the `gh` error otherwise.
 - **Sizes**: Pull requests and Issues get up to the height they need
   (`topHeight`: headers 28, rows 56, search 40, pin chips 28, an open
   description 320) and scroll past it; an open Actions takes all the rest (at
@@ -88,7 +96,12 @@ toggles it to the right of the focused pane in any layout.
   runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
   has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
   (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`
-  is when it ended.
+  is when it ended;
+  an open run's jobs: `gh api repos/<owner/repo>/actions/runs/<id>/jobs?per_page=100`
+  (the latest attempt, steps included), mapped by `fromApiJobs`. They load
+  when the run is opened, every 10 s while it is running or queued, and once
+  more when its `updated_at` changes (it finished or was re-run); `jobsDue`
+  decides. Open runs are forgotten when the panel moves to another repo.
 - **Checks rollup:** any failed check or status (failure, timed out, startup
   failure, action required, cancelled; StatusContext FAILURE / ERROR) →
   failure; else any not completed or not SUCCESS → pending; else success;
@@ -112,7 +125,8 @@ toggles it to the right of the focused pane in any layout.
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `issueNumber`, `fromApiIssue`, `treeRows`,
+  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `jobsArgs`, `fromApiJobs`, `jobTime`,
+  `stepsShown`, `stepProgress`, `jobsDue`, `issueNumber`, `fromApiIssue`, `treeRows`,
   `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
@@ -141,6 +155,8 @@ toggles it to the right of the focused pane in any layout.
   switches PRs and issues; a PR or issue click shows its description, ↗ opens it.
 - A running workflow's time counts up; a finished one says how long ago it
   ended and how long it took.
+- Clicking a running run shows its jobs, and the running job's steps, updating
+  as it goes; ↗ on the run or a job opens it on GitHub.
 - Switching to another repo and back shows the first one's data at once.
 - After an agent in the repo finishes (e.g. pushes or opens a PR), the panel
   shows the result within a few seconds.

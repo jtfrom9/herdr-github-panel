@@ -6,7 +6,7 @@ open pull requests, issue search and workflow runs (Actions), through the `gh`
 CLI. `ctrl-shift-h` opens and closes it to the right of the focused pane, in
 any layout.
 
-<img src="preview.png" width="420" alt="GitHub Panel">
+<img src="preview.png" width="800" alt="GitHub Panel">
 
 ## Install
 
@@ -31,7 +31,8 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | `ctrl-shift-h` | Open the panel to the right of the focused pane; again to close it |
 | Section header | Collapse or expand Pull requests / Issues / Actions (remembered) |
 | Click a PR or issue | Show its description below it; click again to hide |
-| ↗ on a row | Open it in the browser (a click on an Actions run opens it too) |
+| Click an Actions run | Show its jobs below it, and the steps of a running or failed job, updating while it runs; click again to hide |
+| ↗ on a row | Open it in the browser (on a job: its log) |
 | Open / Closed in the PR and Issues headers | Switch between open and closed (closed PRs include merged ones; the latest 50) |
 | Issues search box | Enter searches with GitHub's issue search syntax (`label:bug crash`, `is:closed ...`); empty shows open issues; just a number (`371` or `#371`) shows that issue with its sub-issues as a tree, then a "Mentions #371" divider and the other issues the text search finds |
 | 📌 next to the search box | Pin the typed search for this repository; click a pinned chip to run it, × to unpin; the first chip, **All**, is always there and clears the search |
