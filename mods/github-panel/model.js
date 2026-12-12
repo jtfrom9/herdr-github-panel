@@ -52,13 +52,109 @@ export function ago(iso, now = Date.now()) {
   return `${Math.floor(s / 86400 / 30)}mo`;
 }
 
-export const ISSUE_FIELDS = "number,title,state,author,labels,updatedAt,url";
+export const ISSUE_FIELDS = "number,title,state,author,labels,updatedAt,url,body";
+export const PR_FIELDS = "number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body";
+export const ISSUES_PER_PAGE = 10;
 
-// `gh issue list` arguments for a search box query: open issues by default; a query that
-// names a state (is:closed, state:open, ...) decides it itself.
-export function issueArgs(query) {
+// `gh issue list` arguments for a search box query and the shown state ("open" or
+// "closed"), up to 100 (paged in the panel); a query that names a state (is:closed,
+// state:open, ...) decides it itself.
+export function issueArgs(query, state = "open") {
   const q = (query ?? "").trim();
-  if (!q) return ["issue", "list", "--search", "is:open", "--limit", "50", "--json", ISSUE_FIELDS];
+  const tail = ["--limit", "100", "--json", ISSUE_FIELDS];
+  if (!q) return ["issue", "list", "--state", state, ...tail];
   const namesState = /\b(is|state):(open|closed|all)\b/i.test(q);
-  return ["issue", "list", "--search", q, "--state", namesState ? "all" : "open", "--limit", "50", "--json", ISSUE_FIELDS];
+  return ["issue", "list", "--search", q, "--state", namesState ? "all" : state, ...tail];
+}
+
+// Every open pull request, or the latest 50 closed ones (merged included).
+export function prArgs(state = "open") {
+  return ["pr", "list", "--state", state, "--limit", state === "open" ? "200" : "50", "--json", PR_FIELDS];
+}
+
+// The mark a PR row shows: its checks while open, else merged or closed.
+export function prMark(pr) {
+  if (pr.state === "MERGED") return "merged";
+  if (pr.state === "CLOSED") return "closed";
+  return checksState(pr.statusCheckRollup);
+}
+
+// Pinned searches: trimmed, without repeats, in the order they were pinned.
+export function pinned(pins, query) {
+  const q = (query ?? "").trim();
+  return !q || pins.includes(q) ? [...pins] : [...pins, q];
+}
+
+export function unpinned(pins, query) {
+  return pins.filter((p) => p !== query);
+}
+
+export function pageCount(total) {
+  return Math.max(1, Math.ceil(total / ISSUES_PER_PAGE));
+}
+
+// One page of issues; a page past either end shows the nearest one.
+export function pageOf(items, page) {
+  const p = Math.min(Math.max(0, page), pageCount(items.length) - 1);
+  return items.slice(p * ISSUES_PER_PAGE, (p + 1) * ISSUES_PER_PAGE);
+}
+
+// A PR or issue body ready for the markdown view: template comments and runs of blank lines
+// removed, or a note when nothing is left.
+export function cleanBody(body) {
+  const text = (body ?? "").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  return text || "_No description._";
+}
+
+// A folder in one comparable form: forward slashes, no trailing slash, and a lowercased
+// Windows drive path (Windows folders don't differ by case).
+export function normPath(p) {
+  if (!p) return "";
+  let s = String(p).replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^[a-z]:/i.test(s)) s = s.toLowerCase();
+  return s;
+}
+
+// The folder is the root or below it.
+export function isUnder(folder, root) {
+  const f = normPath(folder), r = normPath(root);
+  return Boolean(f && r) && (f === r || f.startsWith(r + "/"));
+}
+
+// Agent statuses by terminal, and whether an agent inside `root` went from working to
+// anything else (done, idle, blocked) since `before`.
+export function agentsSettled(before, panes, root) {
+  const statuses = new Map();
+  let settled = false;
+  for (const p of panes) {
+    if (!p.terminal || p.status == null) continue;
+    statuses.set(p.terminal, p.status);
+    if (root && before.get(p.terminal) === "working" && p.status !== "working" && isUnder(p.cwd, root)) settled = true;
+  }
+  return { statuses, settled };
+}
+
+// Never loaded, or loaded `every` ms ago or more.
+export function isStale(fetchedAt, every, now = Date.now()) {
+  return fetchedAt == null || now - fetchedAt >= every;
+}
+
+// A compact duration: "45s", "3m12s", "1h05m".
+export function span(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(s / 3600)}h${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
+}
+
+// What a run's time line says: how long it has been running (or waiting), or, once
+// stopped, how long ago it ended and how long it took.
+export function runTime(run, now = Date.now()) {
+  const state = runState(run);
+  const start = Date.parse(run.startedAt || run.createdAt);
+  if (state === "running") return { kind: "running", text: span(now - start) };
+  if (state === "queued") return { kind: "queued", text: span(now - Date.parse(run.createdAt || run.startedAt)) };
+  const end = Date.parse(run.updatedAt);
+  const since = ago(run.updatedAt, now);
+  return { kind: "ended", text: since === "now" ? "just now" : `${since} ago`, took: span(end - start) };
 }

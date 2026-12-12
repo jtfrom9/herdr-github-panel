@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, anyActive } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -51,10 +51,116 @@ test("ago gives a short relative time", () => {
   assert.equal(ago("", now), "");
 });
 
-test("issueArgs searches open issues by default", () => {
-  const fields = "number,title,state,author,labels,updatedAt,url";
-  assert.deepEqual(issueArgs(""), ["issue", "list", "--search", "is:open", "--limit", "50", "--json", fields]);
-  assert.deepEqual(issueArgs("  crash  "), ["issue", "list", "--search", "crash", "--state", "open", "--limit", "50", "--json", fields]);
+test("issueArgs: open or closed issues, up to 100 with bodies", () => {
+  const fields = "number,title,state,author,labels,updatedAt,url,body";
+  assert.deepEqual(issueArgs(""), ["issue", "list", "--state", "open", "--limit", "100", "--json", fields]);
+  assert.deepEqual(issueArgs("", "closed"), ["issue", "list", "--state", "closed", "--limit", "100", "--json", fields]);
+  assert.deepEqual(issueArgs("  crash  "), ["issue", "list", "--search", "crash", "--state", "open", "--limit", "100", "--json", fields]);
+  assert.deepEqual(issueArgs("crash", "closed"), ["issue", "list", "--search", "crash", "--state", "closed", "--limit", "100", "--json", fields]);
   // a query that names a state chooses it itself
-  assert.deepEqual(issueArgs("crash is:closed"), ["issue", "list", "--search", "crash is:closed", "--state", "all", "--limit", "50", "--json", fields]);
+  assert.deepEqual(issueArgs("crash is:closed", "open"), ["issue", "list", "--search", "crash is:closed", "--state", "all", "--limit", "100", "--json", fields]);
+});
+
+test("prArgs: every open PR, or the latest 50 closed or merged", () => {
+  const fields = "number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body";
+  assert.deepEqual(prArgs(), ["pr", "list", "--state", "open", "--limit", "200", "--json", fields]);
+  assert.deepEqual(prArgs("closed"), ["pr", "list", "--state", "closed", "--limit", "50", "--json", fields]);
+});
+
+test("prMark: checks for open PRs, merged or closed otherwise", () => {
+  assert.equal(prMark({ state: "OPEN", statusCheckRollup: [] }), "none");
+  assert.equal(prMark({ state: "OPEN", statusCheckRollup: [{ __typename: "StatusContext", state: "ERROR" }] }), "failure");
+  assert.equal(prMark({ state: "MERGED", statusCheckRollup: [] }), "merged");
+  assert.equal(prMark({ state: "CLOSED", statusCheckRollup: [] }), "closed");
+});
+
+test("pinned and unpinned keep a trimmed, unique, ordered list", () => {
+  assert.deepEqual(pinned([], "  label:bug "), ["label:bug"]);
+  assert.deepEqual(pinned(["label:bug"], "label:bug"), ["label:bug"]);
+  assert.deepEqual(pinned(["label:bug"], ""), ["label:bug"]);
+  assert.deepEqual(pinned(["label:bug"], "crash"), ["label:bug", "crash"]);
+  assert.deepEqual(unpinned(["label:bug", "crash"], "label:bug"), ["crash"]);
+});
+
+test("issues page by 10", () => {
+  assert.equal(ISSUES_PER_PAGE, 10);
+  const items = Array.from({ length: 23 }, (_, i) => i);
+  assert.equal(pageCount(0), 1);
+  assert.equal(pageCount(10), 1);
+  assert.equal(pageCount(23), 3);
+  assert.deepEqual(pageOf(items, 0), items.slice(0, 10));
+  assert.deepEqual(pageOf(items, 2), [20, 21, 22]);
+  assert.deepEqual(pageOf(items, 9), [20, 21, 22]); // past the end: last page
+  assert.deepEqual(pageOf(items, -1), items.slice(0, 10));
+});
+
+test("cleanBody drops HTML comments and blank runs, and says when empty", () => {
+  assert.equal(cleanBody("<!--\ntemplate\n-->\n\nFixes #3\n\n\n\nDetails"), "Fixes #3\n\nDetails");
+  assert.equal(cleanBody("<!-- only a comment -->"), "_No description._");
+  assert.equal(cleanBody(null), "_No description._");
+  assert.equal(cleanBody("  hello \r\n world "), "hello \n world");
+});
+
+test("normPath makes Windows and POSIX folders comparable", () => {
+  assert.equal(normPath("C:\\work\\zoo\\"), "c:/work/zoo");
+  assert.equal(normPath("C:/Work/Zoo"), "c:/work/zoo");
+  assert.equal(normPath("/home/me/Repo/"), "/home/me/Repo");
+  assert.equal(normPath(null), "");
+});
+
+test("isUnder: the folder itself or anything below it", () => {
+  assert.equal(isUnder("C:\\work\\zoo", "C:/work/zoo"), true);
+  assert.equal(isUnder("C:\\work\\zoo\\src", "C:/work/zoo"), true);
+  assert.equal(isUnder("C:\\work\\zoo2", "C:/work/zoo"), false);
+  assert.equal(isUnder("C:\\work", "C:/work/zoo"), false);
+  assert.equal(isUnder("", "C:/work/zoo"), false);
+});
+
+test("agentsSettled fires when an agent in the repo stops working", () => {
+  const root = "C:/work/zoo";
+  const before = new Map([["t1", "working"], ["t2", "idle"], ["t9", "working"]]);
+  const now = [
+    { terminal: "t1", status: "done", cwd: "C:\\work\\zoo" },          // settled in the repo
+    { terminal: "t2", status: "working", cwd: "C:\\work\\zoo\\src" },
+    { terminal: "t9", status: "idle", cwd: "C:\\work\\other" },        // settled elsewhere
+    { terminal: null, status: null, cwd: null },                        // a mod pane
+  ];
+  const r = agentsSettled(before, now, root);
+  assert.equal(r.settled, true);
+  assert.deepEqual([...r.statuses], [["t1", "done"], ["t2", "working"], ["t9", "idle"]]);
+  // the next look with nothing changed: nothing fires
+  assert.equal(agentsSettled(r.statuses, now, root).settled, false);
+  // only the other repo's agent settling: nothing fires
+  const other = agentsSettled(new Map([["t9", "working"]]), now, root);
+  assert.equal(other.settled, false);
+  // an agent blocked on the user also counts as settled
+  assert.equal(agentsSettled(new Map([["t2", "working"]]), [{ terminal: "t2", status: "blocked", cwd: root }], root).settled, true);
+  // without a root (unknown repo folder) nothing fires
+  assert.equal(agentsSettled(before, now, null).settled, false);
+});
+
+test("isStale: never loaded, or older than the interval", () => {
+  assert.equal(isStale(undefined, 1000, 5000), true);
+  assert.equal(isStale(4500, 1000, 5000), false);
+  assert.equal(isStale(4000, 1000, 5000), true);
+});
+
+test("span: a compact duration", () => {
+  assert.equal(span(0), "0s");
+  assert.equal(span(45_000), "45s");
+  assert.equal(span(192_000), "3m12s");
+  assert.equal(span(3_900_000), "1h05m");
+  assert.equal(span(-5), "0s");
+});
+
+test("runTime: elapsed while running, since-end and duration once stopped", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  assert.deepEqual(runTime({ status: "in_progress", startedAt: "2026-12-12T11:56:48Z", updatedAt: "2026-12-12T11:59:00Z" }, now),
+    { kind: "running", text: "3m12s" });
+  assert.deepEqual(runTime({ status: "queued", startedAt: "2026-12-12T11:59:20Z", createdAt: "2026-12-12T11:59:20Z" }, now),
+    { kind: "queued", text: "40s" });
+  assert.deepEqual(runTime({ status: "completed", conclusion: "success", startedAt: "2026-12-12T09:00:00Z", updatedAt: "2026-12-12T09:01:30Z" }, now),
+    { kind: "ended", text: "2h ago", took: "1m30s" });
+  assert.deepEqual(runTime({ status: "completed", conclusion: "failure", startedAt: "2026-12-12T11:59:00Z", updatedAt: "2026-12-12T11:59:50Z" }, now),
+    { kind: "ended", text: "just now", took: "50s" });
 });

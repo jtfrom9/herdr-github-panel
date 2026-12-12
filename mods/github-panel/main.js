@@ -1,20 +1,22 @@
-// GitHub Panel: the focused terminal's repo on GitHub, in a pane — workflow runs (Actions),
-// issue search (Issues) and open pull requests (PRs), through the `gh` CLI.
+// GitHub Panel: the focused terminal's repo on GitHub, in a pane — open pull requests,
+// issue search (10 a page) and workflow runs, in collapsible sections, through the `gh` CLI.
 // Two roles:
 //   pane copy     `pane.split {mod: "github-panel"}`: the panel;
 //   overlay copy  `mod.open:github-panel` (a key): toggles the panel's pane in the shown tab,
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime } from "./model.js";
 
 const MOD = "github-panel";
-const TABS = [["actions", "Actions"], ["issues", "Issues"], ["prs", "PRs"]];
-const RUN_FIELDS = "databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,url";
-const PR_FIELDS = "number,title,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup";
-const FAST_MS = 10000; // Actions while a run is going
+const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
+const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
+const RUN_FIELDS = "databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url";
+const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
 const SLOW_MS = 60000;
+const RETRY_MS = 60000; // a folder found not to be a GitHub repo is asked again after this
+const NONE = { data: {}, errors: {}, loading: {}, fetchedAt: {} };
 
 // The last terminal location seen, kept while focus is on a mod pane (this panel itself).
 let lastLocation = null;
@@ -46,8 +48,8 @@ async function gh(args, loc) {
 
 const RUN_TONE = { running: "working", queued: "dim", success: "ansi2", failure: "ansi1", cancelled: "dim", skipped: "dim" };
 const RUN_MARK = { running: "●", queued: "○", success: "✓", failure: "✕", cancelled: "⊘", skipped: "–" };
-const CHECK_TONE = { success: "ansi2", failure: "ansi1", pending: "working", none: "dim" };
-const CHECK_MARK = { success: "✓", failure: "✕", pending: "●", none: "·" };
+const CHECK_TONE = { success: "ansi2", failure: "ansi1", pending: "working", none: "dim", merged: "ansi5", closed: "dim" };
+const CHECK_MARK = { success: "✓", failure: "✕", pending: "●", none: "·", merged: "⇡", closed: "✕" };
 const REVIEW = { APPROVED: ["approved", "ansi2"], CHANGES_REQUESTED: ["changes", "ansi1"], REVIEW_REQUIRED: ["review", "muted"] };
 
 export default class GithubPanel extends View {
@@ -63,117 +65,271 @@ export default class GithubPanel extends View {
       });
       return;
     }
-    this.tab = localStorage.getItem("tab") ?? "actions";
-    this.repo = null; this.error = null; this.context = null;
-    this.data = { actions: null, issues: null, prs: null };
-    this.errors = {}; this.loading = {}; this.fetchedAt = {};
+    let open = {};
+    try { open = JSON.parse(localStorage.getItem("open") ?? "{}"); } catch {}
+    this.open = { prs: open.prs ?? true, issues: open.issues ?? true, actions: open.actions ?? true };
+    this.expanded = new Set(); // "pr-12", "issue-34": rows showing their description
+    this.folders = new Map();  // folder|machine -> { repo, root } or { error, at }
+    this.cache = new Map();    // owner/repo -> its sections' data, kept while the panel lives
+    this.cur = null;           // the shown repo's cache entry
+    this.repo = null; this.root = null; this.error = null; this.context = null;
+    this.statuses = new Map(); // agent status by terminal, to see agents finish
     this.query = localStorage.getItem("query") ?? "";
+    let state = {};
+    try { state = JSON.parse(localStorage.getItem("state") ?? "{}"); } catch {}
+    this.state = { prs: state.prs === "closed" ? "closed" : "open", issues: state.issues === "closed" ? "closed" : "open" };
     this.input = InputState.new({ placeholder: "Search issues (Enter) — e.g. label:bug crash", value: this.query });
     this.input.on("submit", (_e, cx) => {
-      this.query = this.input.value();
-      localStorage.setItem("query", this.query);
-      this.load("issues", cx, true);
+      this.search(this.input.value(), cx);
     });
     this.tick(cx);
     cx.timer.every(2000, (cx) => this.tick(cx));
   }
 
-  // Follow the focused terminal's repo, and refresh the shown tab when it's due.
+  // The shown repo's sections (empty while none is shown).
+  get data() { return (this.cur ?? NONE).data; }
+  get errors() { return (this.cur ?? NONE).errors; }
+  get loading() { return (this.cur ?? NONE).loading; }
+  get page() { return this.cur?.page ?? 0; }
+  set page(n) { if (this.cur) this.cur.page = n; }
+
+  // Follow the focused terminal's repo; refresh at once when an agent working in it
+  // stops, else each open section when it's due.
   tick(cx) {
     const loc = location();
     const context = JSON.stringify(loc);
-    if (context !== this.context) {
-      this.context = context;
-      this.repo = null; this.error = null;
-      this.data = { actions: null, issues: null, prs: null }; this.fetchedAt = {}; this.errors = {};
-      cx.notify();
-      if (!loc.cwd) { this.error = "No folder"; return; }
-      cx.spawn(async (cx) => {
-        try {
-          const repo = await gh(["repo", "view", "--json", "nameWithOwner,url"], loc);
-          if (this.context !== context) return;
-          this.repo = repo;
-          this.load(this.tab, cx, true);
-        } catch (e) {
-          if (this.context === context) this.error = `Not a GitHub repository: ${loc.cwd}\n${e.message ?? e}`;
-        } finally { cx.notify(); }
-      });
-      return;
+    if (context !== this.context) { this.context = context; this.switchTo(loc, context, cx); }
+    const look = agentsSettled(this.statuses, panes(), this.cur ? this.root : null);
+    this.statuses = look.statuses;
+    if (!this.cur) return;
+    if (this.open.actions && anyActive(this.data.actions ?? [])) cx.notify(); // running times tick
+    if (look.settled) { this.refreshAll(cx); return; }
+    for (const s of SECTIONS) {
+      if (!this.open[s]) continue;
+      const every = s === "actions" && anyActive(this.data.actions ?? []) ? FAST_MS : SLOW_MS;
+      if (isStale(this.cur.fetchedAt[s], every)) this.load(s, cx, false);
     }
-    if (!this.repo) return;
-    const every = this.tab === "actions" && anyActive(this.data.actions ?? []) ? FAST_MS : SLOW_MS;
-    if (Date.now() - (this.fetchedAt[this.tab] ?? 0) >= every) this.load(this.tab, cx, false);
   }
 
-  load(tab, cx, force) {
-    if (!this.repo || this.loading[tab]) return;
-    if (!force && this.data[tab] && Date.now() - (this.fetchedAt[tab] ?? 0) < FAST_MS) return;
-    const loc = JSON.parse(this.context), context = this.context;
-    const args = tab === "actions" ? ["run", "list", "--limit", "30", "--json", RUN_FIELDS]
-      : tab === "prs" ? ["pr", "list", "--state", "open", "--limit", "30", "--json", PR_FIELDS]
-      : issueArgs(this.query);
-    this.loading[tab] = true; cx.notify();
+  // Show a folder's repo: from what is already known, or by asking gh and git once.
+  switchTo(loc, context, cx) {
+    if (!loc.cwd) { this.show({ error: "No folder" }, cx); return; }
+    const key = `${normPath(loc.cwd)}|${loc.on ?? ""}`;
+    const known = this.folders.get(key);
+    if (known && !(known.error && Date.now() - known.at >= RETRY_MS)) { this.show(known, cx); return; }
+    this.cur = null; this.repo = null; this.error = null; cx.notify();
+    cx.spawn(async (cx) => {
+      let found;
+      try {
+        const repo = await gh(["repo", "view", "--json", "nameWithOwner,url"], loc);
+        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on ?? undefined, timeout: 10000 });
+        found = { repo, root: top.code === 0 ? top.stdout.trim() : loc.cwd, on: loc.on };
+      } catch (e) {
+        found = { error: `Not a GitHub repository: ${loc.cwd}\n${e.message ?? e}`, at: Date.now() };
+      }
+      this.folders.set(key, found);
+      if (this.context === context) this.show(found, cx);
+    });
+  }
+
+  show(found, cx) {
+    if (found.error) {
+      this.cur = null; this.repo = null; this.root = null; this.error = found.error;
+      cx.notify(); return;
+    }
+    const name = found.repo.nameWithOwner;
+    if (this.repo?.nameWithOwner !== name) this.expanded.clear();
+    this.repo = found.repo; this.root = found.root; this.error = null;
+    let entry = this.cache.get(name);
+    if (!entry) {
+      entry = { data: {}, errors: {}, loading: {}, fetchedAt: {}, keys: {}, page: 0, cwd: found.root, on: found.on };
+      this.cache.set(name, entry);
+    }
+    this.cur = entry;
+    for (const s of SECTIONS) this.invalidateIfChanged(s); // searched or switched state elsewhere
+    cx.notify();
+  }
+
+  // Load one section of the shown repo into its cache entry; a load still running when
+  // the panel moves on lands in that repo's entry for next time.
+  load(section, cx, force) {
+    const entry = this.cur;
+    if (!entry || entry.loading[section]) return;
+    if (!force && !isStale(entry.fetchedAt[section], FAST_MS)) return;
+    const args = this.argsFor(section), key = JSON.stringify(args);
+    entry.keys[section] = key;
+    entry.loading[section] = true; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const rows = await gh(args, loc);
-        if (this.context !== context) return;
-        this.data[tab] = rows ?? []; this.errors[tab] = null;
+        const rows = await gh(args, { cwd: entry.cwd, on: entry.on });
+        entry.data[section] = rows ?? []; entry.errors[section] = null;
+        if (section === "issues") entry.page = Math.min(entry.page, pageCount(entry.data.issues.length) - 1);
       } catch (e) {
-        if (this.context === context) this.errors[tab] = String(e.message ?? e);
+        entry.errors[section] = String(e.message ?? e);
       } finally {
-        this.loading[tab] = false; this.fetchedAt[tab] = Date.now(); cx.notify();
+        entry.loading[section] = false; entry.fetchedAt[section] = Date.now();
+        // asked for something else meanwhile (a search, open/closed): load again
+        if (entry === this.cur && JSON.stringify(this.argsFor(section)) !== key) this.load(section, cx, true);
+        cx.notify();
       }
     });
   }
 
-  select(tab, cx) {
-    this.tab = tab; localStorage.setItem("tab", tab);
-    this.load(tab, cx, false); cx.notify();
+  argsFor(section) {
+    return section === "actions" ? ["run", "list", "--limit", "30", "--json", RUN_FIELDS]
+      : section === "prs" ? prArgs(this.state.prs) : issueArgs(this.query, this.state.issues);
+  }
+
+  // The shown data was asked with other arguments: drop it so the section shows loading.
+  invalidateIfChanged(section) {
+    const entry = this.cur;
+    if (!entry?.keys[section] || entry.keys[section] === JSON.stringify(this.argsFor(section))) return;
+    entry.data[section] = null; entry.fetchedAt[section] = undefined;
+    if (section === "issues") entry.page = 0;
+  }
+
+  search(query, cx) {
+    this.query = query.trim();
+    localStorage.setItem("query", this.query);
+    if (this.input.value() !== this.query) this.input.set_value(this.query);
+    this.invalidateIfChanged("issues");
+    this.load("issues", cx, true);
+    cx.notify();
+  }
+
+  setState(section, state, cx) {
+    if (this.state[section] === state) return;
+    this.state[section] = state;
+    localStorage.setItem("state", JSON.stringify(this.state));
+    this.invalidateIfChanged(section);
+    this.expanded.clear();
+    this.load(section, cx, true);
+    cx.notify();
+  }
+
+  // Pinned issue searches, per repository.
+  get pins() {
+    try { return JSON.parse(localStorage.getItem(`pins:${this.repo?.nameWithOwner}`) ?? "[]"); } catch { return []; }
+  }
+  set pins(list) { localStorage.setItem(`pins:${this.repo?.nameWithOwner}`, JSON.stringify(list)); }
+
+  toggleSection(section, cx) {
+    this.open[section] = !this.open[section];
+    localStorage.setItem("open", JSON.stringify(this.open));
+    if (this.open[section]) this.load(section, cx, false);
+    cx.notify();
+  }
+
+  toggleRow(key, cx) {
+    if (this.expanded.has(key)) this.expanded.delete(key); else this.expanded.add(key);
+    cx.notify();
+  }
+
+  refreshAll(cx) {
+    for (const s of SECTIONS) if (this.open[s]) this.load(s, cx, true);
   }
 
   // ---- view -----------------------------------------------------------------
 
-  iconBtn(id, label, t, fn) {
+  iconBtn(id, label, t, fn, enabled = true) {
     return div().id(id).w(22).h(22).flex().flex_none().items_center().justify_center().rounded(4).text_size(13)
-      .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
+      .text_color(enabled ? t.muted : t.dim).when(!enabled, (e) => e.opacity(0.35))
+      .when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); fn(cx); }).child(label);
+      .on_click((_e, cx) => { cx.stop_propagation(); if (enabled) fn(cx); }).child(label);
   }
 
-  empty(text, t) { return div().px(14).py(10).text_size(12).text_color(t.dim).child(text); }
-
-  row(id, url, t, children) {
-    return v_flex().id(id).px(12).py(6).gap(2).cursor_pointer().border_b(1).border_color(t.border)
-      .hover((s) => s.bg(t.hover)).on_click(() => openUrl(url)).children(children);
+  // Open | Closed, in a PR or Issues header.
+  stateSwitch(section, t) {
+    return h_flex().flex_none().rounded(4).border_1().border_color(t.border).overflow_hidden()
+      .children(["open", "closed"].map((st) => {
+        const on = this.state[section] === st;
+        return div().id(`${section}-${st}`).px(6).h(18).flex().items_center().text_size(10).cursor_pointer()
+          .bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.dim).when(on, (e) => e.font_semibold())
+          .hover((s) => s.text_color(t.foreground))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); this.setState(section, st, cx); })
+          .child(st === "open" ? "Open" : "Closed");
+      }));
   }
 
-  actionsBody(t) {
-    const runs = this.data.actions;
-    if (!runs) return this.empty(this.errors.actions ?? "Loading runs…", t);
-    if (!runs.length) return this.empty("No workflow runs", t);
-    return v_flex().children(runs.map((r) => {
-      const s = runState(r), tone = t[RUN_TONE[s]] ?? t.muted;
-      return this.row(`run-${r.databaseId}`, r.url, t, [
+  empty(text, t) { return div().px(14).py(8).text_size(12).text_color(t.dim).child(text); }
+
+  // A section's header: chevron, title, count, then any controls (paging).
+  sectionHeader(section, count, t, controls = []) {
+    const on = this.open[section];
+    return h_flex().id(`sec-${section}`).h(28).px(8).gap(6).flex_none().items_center().bg(t.chrome)
+      .border_b(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.toggleSection(section, cx))
+      .child(div().w(12).text_size(10).text_color(t.muted).child(on ? "▾" : "▸"))
+      .child(div().text_size(12).font_semibold().child(TITLES[section]))
+      .child(div().flex_1().text_size(11).text_color(t.dim).child(count == null ? "" : String(count)))
+      .when(Boolean(this.loading[section]), (e) => e.child(div().text_size(11).text_color(t.dim).child("…")))
+      .children(on ? controls : []);
+  }
+
+  // A PR or issue row: click shows its description below; ↗ opens it in the browser.
+  itemRow(key, item, t, lines) {
+    const shown = this.expanded.has(key);
+    return v_flex().id(key).border_b(1).border_color(t.border)
+      .child(h_flex().id(`${key}-head`).pl(12).pr(6).py(6).gap(4).items_start().cursor_pointer()
+        .when(shown, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => this.toggleRow(key, cx))
+        .child(v_flex().flex_1().min_w(0).gap(2).children(lines))
+        .child(this.iconBtn(`${key}-open`, "↗", t, () => openUrl(item.url))))
+      .when(shown, (e) => e.child(div().id(`${key}-body`).mx(12).mb(8).mt(2).px(10).py(8).rounded(6)
+        .bg(t.canvas).border_1().border_color(t.border).text_size(12)
+        .child(TextView.markdown(`${key}-md`, cleanBody(item.body)).selectable(true))));
+  }
+
+  prsBody(t) {
+    const prs = this.data.prs;
+    if (!prs) return this.empty(this.errors.prs ?? "Loading pull requests…", t);
+    if (!prs.length) return this.empty(`No ${this.state.prs} pull requests`, t);
+    return v_flex().children(prs.map((p) => {
+      const c = prMark(p), review = p.state === "OPEN" ? REVIEW[p.reviewDecision] : null;
+      return this.itemRow(`pr-${p.number}`, p, t, [
         h_flex().gap(8).items_center()
-          .child(div().w(14).flex_none().text_color(tone).child(RUN_MARK[s]))
-          .child(div().flex_1().min_w(0).truncate().text_size(12).child(r.displayTitle))
-          .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(r.createdAt))),
-        h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
-          .child(div().flex_none().text_color(tone).child(s))
-          .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`)),
+          .child(div().w(14).flex_none().text_color(t[CHECK_TONE[c]] ?? t.dim).child(CHECK_MARK[c]))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${p.number}`))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).child(p.title))
+          .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(p.updatedAt))),
+        h_flex().pl(22).gap(6).items_center().text_size(10).text_color(t.dim)
+          .when(c === "merged" || c === "closed", (e) => e.child(div().flex_none().text_color(t[CHECK_TONE[c]] ?? t.dim).child(c)))
+          .when(p.isDraft && p.state === "OPEN", (e) => e.child(div().flex_none().px(5).rounded(4).bg(t.raised).child("draft")))
+          .when(Boolean(review), (e) => e.child(div().flex_none().text_color(t[review?.[1]] ?? t.muted).child(review?.[0] ?? "")))
+          .child(div().flex_1().min_w(0).truncate().child(`${p.headRefName} · ${p.author?.login ?? ""}`)),
       ]);
     }));
   }
 
   issuesBody(t) {
-    const search = h_flex().id("issue-search").mx(10).my(8).h(30).px(10).flex_none().items_center().rounded(6)
-      .border_1().border_color(t.input).bg(t.canvas).cursor_text()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground));
+    const pins = this.pins, typed = this.input.value().trim();
+    const canPin = Boolean(typed) && !pins.includes(typed);
+    const search = h_flex().mx(10).mt(6).mb(pins.length ? 4 : 6).gap(4).flex_none().items_center()
+      .child(h_flex().id("issue-search").flex_1().min_w(0).h(28).px(10).items_center().rounded(6)
+        .border_1().border_color(t.input).bg(t.canvas).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
+      .child(this.iconBtn("issue-pin", "📌", t, (cx) => { this.pins = pinned(this.pins, this.input.value()); cx.notify(); }, canPin));
+    const chips = h_flex().mx(10).mb(6).gap(4).flex_wrap().flex_none()
+      .children(pins.map((q, n) => {
+        const on = q === this.query;
+        return h_flex().id(`pin-${n}`).h(20).pl(7).pr(2).gap(2).items_center().rounded(10).border_1()
+          .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.canvas).text_size(11)
+          .text_color(on ? t.foreground : t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.search(on ? "" : q, cx))
+          .child(div().max_w(160).truncate().child(q))
+          .child(div().id(`unpin-${n}`).w(14).h(14).flex().items_center().justify_center().rounded(7).text_size(10)
+            .text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); this.pins = unpinned(this.pins, q); cx.notify(); })
+            .child("×"));
+      }));
     const issues = this.data.issues;
     const list = !issues ? this.empty(this.errors.issues ?? "Loading issues…", t)
       : !issues.length ? this.empty("No issues match", t)
-      : v_flex().children(issues.map((i) => this.row(`issue-${i.number}`, i.url, t, [
+      : v_flex().children(pageOf(issues, this.page).map((i) => this.itemRow(`issue-${i.number}`, i, t, [
         h_flex().gap(8).items_center()
           .child(div().flex_none().text_size(11).text_color(i.state === "OPEN" ? t.ansi2 : t.ansi5).child(i.state === "OPEN" ? "●" : "✓"))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${i.number}`))
@@ -184,51 +340,62 @@ export default class GithubPanel extends View {
             .border_color(`#${l.color}`).text_color(t.foreground).max_w(120).truncate().child(l.name)))
           .child(div().flex_1().min_w(0).truncate().child(i.author?.login ?? "")),
       ])));
-    return v_flex().child(search).child(list);
+    return v_flex().child(search).when(pins.length > 0, (e) => e.child(chips)).child(list);
   }
 
-  prsBody(t) {
-    const prs = this.data.prs;
-    if (!prs) return this.empty(this.errors.prs ?? "Loading pull requests…", t);
-    if (!prs.length) return this.empty("No open pull requests", t);
-    return v_flex().children(prs.map((p) => {
-      const c = checksState(p.statusCheckRollup), review = REVIEW[p.reviewDecision];
-      return this.row(`pr-${p.number}`, p.url, t, [
-        h_flex().gap(8).items_center()
-          .child(div().w(14).flex_none().text_color(t[CHECK_TONE[c]] ?? t.dim).child(CHECK_MARK[c]))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${p.number}`))
-          .child(div().flex_1().min_w(0).truncate().text_size(12).child(p.title))
-          .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(p.updatedAt))),
-        h_flex().pl(22).gap(6).items_center().text_size(10).text_color(t.dim)
-          .when(p.isDraft, (e) => e.child(div().flex_none().px(5).rounded(4).bg(t.raised).child("draft")))
-          .when(Boolean(review), (e) => e.child(div().flex_none().text_color(t[review[1]] ?? t.muted).child(review[0])))
-          .child(div().flex_1().min_w(0).truncate().child(`${p.headRefName} · ${p.author?.login ?? ""}`)),
-      ]);
+  actionsBody(t) {
+    const runs = this.data.actions;
+    if (!runs) return this.empty(this.errors.actions ?? "Loading runs…", t);
+    if (!runs.length) return this.empty("No workflow runs", t);
+    return v_flex().children(runs.map((r) => {
+      const s = runState(r), tone = t[RUN_TONE[s]] ?? t.muted, time = runTime(r);
+      // running: a live elapsed time in a tinted pill; queued: waiting time; stopped: since it ended
+      const when = time.kind === "ended"
+        ? div().flex_none().text_size(10).text_color(t.dim).child(time.text)
+        : div().flex_none().px(5).rounded(4).text_size(10).font_semibold().text_color(tone).border_1().border_color(tone)
+          .child(time.kind === "running" ? `▶ ${time.text}` : `queued ${time.text}`);
+      return v_flex().id(`run-${r.databaseId}`).px(12).py(6).gap(2).cursor_pointer().border_b(1).border_color(t.border)
+        .hover((st) => st.bg(t.hover)).on_click(() => openUrl(r.url)).children([
+          h_flex().gap(8).items_center()
+            .child(div().w(14).flex_none().text_color(tone).child(RUN_MARK[s]))
+            .child(div().flex_1().min_w(0).truncate().text_size(12).child(r.displayTitle))
+            .child(when),
+          h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
+            .child(div().flex_none().text_color(tone).child(s))
+            .when(time.kind === "ended", (e) => e.child(div().flex_none().child(`took ${time.took}`)))
+            .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`)),
+        ]);
     }));
   }
 
   render(_cx) {
     if (this.toggle) return div();
     const t = theme();
-    const busy = Object.values(this.loading).some(Boolean);
-    const tabs = h_flex().h(30).px(8).gap(2).flex_none().items_end().border_b(1).border_color(t.border)
-      .children(TABS.map(([id, label]) => {
-        const on = this.tab === id;
-        return div().id(`tab-${id}`).h(28).px(10).flex().items_center().text_size(12).cursor_pointer()
-          .text_color(on ? t.foreground : t.muted).when(on, (e) => e.border_b(2).border_color(t.accent))
-          .hover((s) => s.text_color(t.foreground))
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => this.select(id, cx)).child(label);
-      }));
-    const body = !this.repo ? this.empty(this.error ?? "Looking for the repository…", t)
-      : this.tab === "issues" ? this.issuesBody(t) : this.tab === "prs" ? this.prsBody(t) : this.actionsBody(t);
-    return v_flex().id("github-panel").size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
-      .child(h_flex().h(34).px(12).gap(6).flex_none().items_center().border_b(1).border_color(t.border).bg(t.chrome)
-        .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.repo?.nameWithOwner ?? "GitHub"))
-        .when(busy, (e) => e.child(div().text_size(11).text_color(t.dim).child("…")))
-        .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.load(this.tab, cx, true)))
-        .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); })))
-      .when(Boolean(this.repo), (e) => e.child(tabs))
-      .child(v_flex().id("gh-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+    const header = h_flex().h(34).px(12).gap(6).flex_none().items_center().border_b(1).border_color(t.border).bg(t.chrome)
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.repo?.nameWithOwner ?? "GitHub"))
+      .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.refreshAll(cx), Boolean(this.repo)))
+      .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); }));
+    const root = v_flex().id("github-panel").size_full().min_h(0).overflow_hidden().bg(t.background)
+      .text_color(t.foreground).text_size(13).child(header);
+    if (!this.cur) return root.child(this.empty(this.error ?? "Looking for the repository…", t));
+
+    const issues = this.data.issues, pages = pageCount(issues?.length ?? 0);
+    const paging = issues?.length > 0 ? [
+      this.iconBtn("issues-prev", "◀", t, (cx) => { this.page--; cx.notify(); }, this.page > 0),
+      div().text_size(11).text_color(t.muted).child(`${this.page + 1}/${pages}`),
+      this.iconBtn("issues-next", "▶", t, (cx) => { this.page++; cx.notify(); }, this.page < pages - 1),
+    ] : [];
+    // PRs and Issues take their natural height (scrolling together if they outgrow the
+    // pane); Actions takes what is left, with its own scroll.
+    const top = v_flex().id("gh-top").flex_shrink(1).min_h(0).overflow_y_scrollbar()
+      .child(this.sectionHeader("prs", this.data.prs?.length, t, [this.stateSwitch("prs", t)]))
+      .when(this.open.prs, (e) => e.child(this.prsBody(t)))
+      .child(this.sectionHeader("issues", issues?.length, t, [...paging, this.stateSwitch("issues", t)]))
+      .when(this.open.issues, (e) => e.child(this.issuesBody(t)));
+    const actions = v_flex().flex_none()
+      .when(this.open.actions, (e) => e.flex_1().min_h(140))
+      .child(this.sectionHeader("actions", this.data.actions?.length, t))
+      .when(this.open.actions, (e) => e.child(v_flex().id("gh-actions").flex_1().min_h(0).overflow_y_scrollbar().child(this.actionsBody(t))));
+    return root.child(top).child(actions);
   }
 }

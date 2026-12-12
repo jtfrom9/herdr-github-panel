@@ -1,9 +1,10 @@
 # GitHub Panel for Herdr
 
 A pane for the [Herdr](https://herdr.dev) app that shows the focused
-terminal's GitHub repository: workflow runs (Actions), issue search (Issues)
-and open pull requests (PRs), through the `gh` CLI. `ctrl-shift-h` opens and
-closes it to the right of the focused pane, in any layout.
+terminal's GitHub repository in three collapsible sections, top to bottom:
+open pull requests, issue search and workflow runs (Actions), through the `gh`
+CLI. `ctrl-shift-h` opens and closes it to the right of the focused pane, in
+any layout.
 
 <img src="preview.png" width="420" alt="GitHub Panel">
 
@@ -28,13 +29,27 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | Key / action | What it does |
 |---|---|
 | `ctrl-shift-h` | Open the panel to the right of the focused pane; again to close it |
-| Actions / Issues / PRs | Switch tabs (the last one is remembered) |
+| Section header | Collapse or expand Pull requests / Issues / Actions (remembered) |
+| Click a PR or issue | Show its description below it; click again to hide |
+| ↗ on a row | Open it in the browser (a click on an Actions run opens it too) |
+| Open / Closed in the PR and Issues headers | Switch between open and closed (closed PRs include merged ones; the latest 50) |
 | Issues search box | Enter searches with GitHub's issue search syntax (`label:bug crash`, `is:closed ...`); empty shows open issues |
-| Click a row | Open it in the browser |
-| ↻ / × | Refresh now / close the panel |
+| 📌 next to the search box | Pin the typed search for this repository; click a pinned chip to run it (again to clear), × to unpin |
+| ◀ ▶ in the Issues header | Page through issues, 10 at a time |
+| ↻ / × | Refresh every open section now / close the panel |
 
-The panel follows the repository of the focused terminal; while the panel
-itself has focus it keeps showing the last one.
+All open pull requests are listed. A running workflow shows a live `▶ 3m12s`
+since it started (queued ones `queued 40s`); a stopped one shows how long ago
+it ended (`2h ago`) and `took 1m30s`. Actions takes the rest of the pane's height
+and scrolls on its own.
+
+**Updates.** The panel follows the repository of the focused terminal (while
+the panel itself has focus it keeps the last one). Each repository's data is
+cached while the panel is open, so switching back shows it at once and reloads
+only what is stale. Open sections reload every 60 s, Actions every 10 s while
+a run is queued or running, and everything reloads at once when an agent
+working in that repository (Claude Code or any other) stops working — so the
+PRs, issues and runs it just made show up by themselves.
 
 ## What it runs
 

@@ -9,41 +9,71 @@ toggles it to the right of the focused pane in any layout.
 ## What you see
 
 - **Header** (34px, `chrome`, bottom `border`): `owner/repo` (semibold,
-  truncated; "GitHub" before one is found), "…" while loading, then ↻
-  (refresh) and × (close), 22px icon buttons.
-- **Tabs** (30px): Actions, Issues, PRs at 12px; the shown one is
-  `foreground` with a 2px `accent` underline, the others `muted`.
-- **Rows** (click opens the URL), two lines each, bottom `border`:
-  - **Actions** (last 30 runs): a mark colored by state (● running in
-    `working`, ○ queued, ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled,
-    – skipped), the run title, its age ("5m", "3h", "2d"); then the state word,
-    `workflow · branch · event` in `dim`.
-  - **Issues**: a 30px search box above the list ("Search issues (Enter)").
-    Each issue: ● open (`ansi2`) or ✓ closed (`ansi5`), `#number`, title, age;
-    then up to four labels outlined in their GitHub color, and the author.
-  - **PRs** (open, up to 30): the checks rollup mark (✓ / ✕ / ● pending /
-    · none), `#number`, title, age; then "draft", the review decision
-    (approved `ansi2`, changes `ansi1`, review `muted`), `branch · author`.
+  truncated; "GitHub" before one is found), then ↻ (refresh) and × (close),
+  22px icon buttons.
+- **Three sections**, top to bottom: Pull requests, Issues, Actions. Each has
+  a 28px `chrome` header: ▾/▸, the title (12px semibold), the count in `dim`,
+  "…" while loading. Clicking it collapses or expands the section. Pull
+  requests and Issues headers end with an Open | Closed switch (10px; the
+  chosen one `raised` and semibold), remembered.
+  - **Pull requests** (all open, up to 200; or the latest 50 closed, merged
+    included): for open ones the checks rollup mark (✓ `ansi2` / ✕ `ansi1` /
+    ● pending `working` / · none), else ⇡ merged (`ansi5`) or ✕ closed
+    (`dim`); `#number`, title, age; then "merged" / "closed", or "draft" and
+    the review decision (approved `ansi2`, changes `ansi1`, review
+    `muted`), `branch · author`.
+  - **Issues**: a 28px search box ("Search issues (Enter)") with 📌 beside it
+    (pins the typed search; dimmed when empty or already pinned). Pinned
+    searches follow as 20px chips (`accent` border and `selected` fill for the
+    running one) with a × each. Then 10 issues a page; the header holds ◀ `page/pages` ▶. Each issue: ● open (`ansi2`) or
+    ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
+    in their GitHub color, and the author.
+  - **Actions** (last 30 runs): a mark by state (● running `working`, ○ queued,
+    ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), the run
+    title, then its time: running, an outlined pill in the state's color with
+    the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
+    plain `dim` time since it ended (`2h ago`). Second line: the state word,
+    `took 1m30s` once stopped, `workflow · branch · event`.
+- **PR and issue rows**: clicking one shows its description under it (in a
+  `canvas` box, rendered as Markdown, selectable; template comments removed,
+  "No description." when empty) and tints the row `selected`; ↗ at the row's
+  right opens it in the browser. Clicking an Actions run opens it.
+- **Sizes**: Pull requests and Issues take their natural height and scroll
+  together if they outgrow the pane; an open Actions takes the rest (at least
+  140px) and scrolls on its own.
 - **Messages** in `dim` 12px: "Looking for the repository…",
   "Not a GitHub repository: <folder>" with gh's first error line, "Loading …",
-  "No workflow runs" / "No issues match" / "No open pull requests", or the
-  `gh` error for that tab.
+  "No open pull requests" / "No issues match" / "No workflow runs", or the
+  `gh` error for that section.
 
 ## How it behaves
 
 - **Which repo:** the focused terminal pane's live folder (`panes()[].cwd`),
   on its space's machine; while focus is on a mod pane (this panel) the last
-  terminal's location is kept. `gh repo view --json nameWithOwner,url` runs in
-  that folder whenever the location changes, and every tab's data is reset.
-- **Refresh:** checked every 2 s; the shown tab reloads when it is older than
-  10 s (Actions while a run is running or queued) or 60 s (otherwise). ↻
-  reloads at once; switching tabs loads a tab that has no data yet.
+  terminal's location is kept. For a folder not seen before, `gh repo view
+  --json nameWithOwner,url` and `git rev-parse --show-toplevel` run there once;
+  the answer is kept per folder (a "not a repository" answer for 60 s).
+- **Cache:** each repository's sections, issue page and search are kept while
+  the panel lives; switching to a repo shows its cache at once. A load still
+  running when the panel moves on lands in its own repo's cache.
+- **Refresh:** checked every 2 s, for open sections only: a section reloads
+  when it is older than 10 s (Actions while a run is running or queued) or
+  60 s. When an agent pane (`status` not null) inside the repository's root
+  goes from `working` to anything else, every open section reloads at once.
+  ↻ reloads every open section; expanding a section loads it if it's stale; a
+  new search, a pinned chip or the Open | Closed switch reloads that section
+  (dropping what it showed) and returns Issues to page 1. While a run is going
+  the panel redraws every 2 s so its time ticks. Pinned searches are stored per
+  repository (`pins:<owner/repo>`). Loads never repeat within
+  10 s unless forced.
 - **Queries:**
-  `gh run list --limit 30 --json databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,url`;
-  `gh pr list --state open --limit 30 --json number,title,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup`;
-  issues: empty query → `--search is:open`; otherwise `--search <query>` with
-  `--state open`, or `--state all` when the query names a state itself
-  (`is:` / `state:` + open / closed / all). Limit 50.
+  `gh pr list --state open --limit 200 --json number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body`
+  (closed: `--state closed --limit 50`);
+  issues: `--state open|closed` (the switch), plus `--search <query>` when
+  there is one; `--state all` instead when the query names a state itself
+  (`is:` / `state:` + open / closed / all); `--limit 100`, with `body`;
+  `gh run list --limit 30 --json databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url`
+  (a stopped run's `updatedAt` is when it ended).
 - **Checks rollup:** any failed check or status (failure, timed out, startup
   failure, action required, cancelled; StatusContext FAILURE / ERROR) →
   failure; else any not completed or not SUCCESS → pending; else success;
@@ -62,9 +92,13 @@ toggles it to the right of the focused pane in any layout.
   (`props().overlay`). Uses `spaces`, `panes`, `focused`, `exec`, `theme`,
   `run` (`pane.split`, `pane.close`), `props`, `closeOverlay`, `window`
   (platform); `InputState` / `Input` from gpui-base for the search box;
-  `localStorage` for the shown tab and the last query.
-- **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`;
-  no Herdr imports.
+  `localStorage` for which sections are open, Open | Closed, the last query
+  and pinned searches;
+  `TextView.markdown` for descriptions.
+- **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
+  `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
+  `unpinned`, `span`, `runTime`, `normPath`, `isUnder`, `agentsSettled`,
+  `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
 
 ## Watch out
@@ -82,9 +116,14 @@ toggles it to the right of the focused pane in any layout.
 
 - `herdr-app check mods/github-panel` passes.
 - `ctrl-shift-h` in a repo's terminal opens the panel on the right with the
-  repo's name; again closes it.
-- Actions lists recent runs with their states and refreshes every 10 s while
-  one is running; Issues searches with Enter; PRs shows checks and reviews.
-- Clicking a row opens it in the browser.
+  repo's name and Pull requests, Issues, Actions top to bottom; again closes it.
+- Section headers collapse and expand; Issues pages by 10 with ◀ ▶ and
+  searches with Enter; 📌 pins a search and its chip runs it; Open | Closed
+  switches PRs and issues; a PR or issue click shows its description, ↗ opens it.
+- A running workflow's time counts up; a finished one says how long ago it
+  ended and how long it took.
+- Switching to another repo and back shows the first one's data at once.
+- After an agent in the repo finishes (e.g. pushes or opens a PR), the panel
+  shows the result within a few seconds.
 - In a folder that isn't a GitHub repository, it says so.
 - `node --test test/model.test.mjs` passes.
