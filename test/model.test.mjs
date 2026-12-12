@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -201,4 +201,35 @@ test("fromApiRuns maps REST runs to the panel's shape, with who ran them", () =>
       startedAt: "2026-12-12T06:00:05Z", updatedAt: "2026-12-12T06:03:00Z", url: "https://x/12", actor: "carol" },
   ]);
   assert.deepEqual(fromApiRuns(null), []);
+});
+
+test("issueNumber: a query that is just an issue number", () => {
+  assert.equal(issueNumber("371"), 371);
+  assert.equal(issueNumber(" #371 "), 371);
+  assert.equal(issueNumber("371 crash"), null);
+  assert.equal(issueNumber("label:bug"), null);
+  assert.equal(issueNumber(""), null);
+  assert.equal(issueNumber("#0"), null);
+});
+
+test("fromApiIssue maps a REST issue to the panel's shape with its sub-issue progress", () => {
+  const rest = { number: 371, title: "T", state: "open", user: { login: "me" },
+    labels: [{ name: "design", color: "a2eeef", id: 1 }], updated_at: "2026-12-12T00:00:00Z",
+    html_url: "https://x/371", body: "b", sub_issues_summary: { total: 6, completed: 1, percent_completed: 16 } };
+  assert.deepEqual(fromApiIssue(rest), { number: 371, title: "T", state: "OPEN", author: { login: "me" },
+    labels: [{ name: "design", color: "a2eeef" }], updatedAt: "2026-12-12T00:00:00Z", url: "https://x/371",
+    body: "b", subs: { done: 1, total: 6 } });
+  const leaf = fromApiIssue({ ...rest, state: "closed", sub_issues_summary: { total: 0, completed: 0 }, user: null, labels: null });
+  assert.equal(leaf.state, "CLOSED");
+  assert.equal(leaf.subs, null);
+  assert.deepEqual(leaf.labels, []);
+  assert.equal(leaf.author.login, "");
+});
+
+test("treeRows flattens a parent and its sub-issues depth first, with depths", () => {
+  const tree = { issue: { number: 1 }, children: [
+    { issue: { number: 2 }, children: [{ issue: { number: 4 }, children: [] }] },
+    { issue: { number: 3 }, children: [] },
+  ] };
+  assert.deepEqual(treeRows(tree).map((i) => [i.number, i.depth]), [[1, 0], [2, 1], [4, 2], [3, 1]]);
 });

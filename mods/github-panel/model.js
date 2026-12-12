@@ -184,3 +184,27 @@ export function fromApiRuns(api) {
     url: r.html_url, actor: r.triggering_actor?.login ?? r.actor?.login ?? "",
   }));
 }
+
+// The issue number when the search box holds only one ("371" or "#371").
+export function issueNumber(query) {
+  const m = /^#?(\d+)$/.exec((query ?? "").trim());
+  return m && Number(m[1]) > 0 ? Number(m[1]) : null;
+}
+
+// A REST issue in the shape the panel shows; subs is its sub-issue progress, or null.
+export function fromApiIssue(r) {
+  const sum = r.sub_issues_summary;
+  return {
+    number: r.number, title: r.title, state: String(r.state ?? "").toUpperCase(),
+    author: { login: r.user?.login ?? "" },
+    labels: (r.labels ?? []).map((l) => ({ name: l.name, color: l.color })),
+    updatedAt: r.updated_at, url: r.html_url, body: r.body ?? "",
+    subs: sum?.total ? { done: sum.completed ?? 0, total: sum.total } : null,
+  };
+}
+
+// An issue tree ({ issue, children }) as rows, parent before its sub-issues, each with
+// its depth.
+export function treeRows(node, depth = 0) {
+  return [{ ...node.issue, depth }, ...node.children.flatMap((c) => treeRows(c, depth + 1))];
+}

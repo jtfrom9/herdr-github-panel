@@ -7,13 +7,15 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
 const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
 const SLOW_MS = 60000;
+const TREE_DEPTH = 4;    // sub-issue levels followed under a searched issue
+const TREE_MAX = 300;    // issues fetched for one tree at most
 const RETRY_MS = 60000; // a folder found not to be a GitHub repo is asked again after this
 const NONE = { data: {}, errors: {}, loading: {}, fetchedAt: {} };
 
@@ -50,6 +52,24 @@ const RUN_MARK = { running: "●", queued: "○", success: "✓", failure: "✕"
 const CHECK_TONE = { success: "ansi2", failure: "ansi1", pending: "working", none: "dim", merged: "ansi5", closed: "dim" };
 const CHECK_MARK = { success: "✓", failure: "✕", pending: "●", none: "·", merged: "⇡", closed: "✕" };
 const REVIEW = { APPROVED: ["approved", "ansi2"], CHANGES_REQUESTED: ["changes", "ansi1"], REVIEW_REQUIRED: ["review", "muted"] };
+
+// An issue and its sub-issues, TREE_DEPTH levels down and TREE_MAX issues at most, as rows
+// with depths (parent first).
+async function issueTree(repo, number, at) {
+  let left = TREE_MAX;
+  const grow = async (issue, depth) => {
+    const node = { issue, children: [] };
+    if (!issue.subs || depth >= TREE_DEPTH || left <= 0) return node;
+    const subs = await gh(["api", `repos/${repo}/issues/${issue.number}/sub_issues?per_page=100`], at);
+    for (const r of (subs ?? []).slice(0, left)) {
+      left--;
+      node.children.push(await grow(fromApiIssue(r), depth + 1));
+    }
+    return node;
+  };
+  left--;
+  return treeRows(await grow(fromApiIssue(await gh(["api", `repos/${repo}/issues/${number}`], at)), 0));
+}
 
 export default class GithubPanel extends View {
   init(_props, cx) {
@@ -160,8 +180,9 @@ export default class GithubPanel extends View {
     entry.loading[section] = true; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const got = await gh(args, { cwd: entry.cwd, on: entry.on });
-        const rows = section === "actions" ? fromApiRuns(got) : got;
+        const at = { cwd: entry.cwd, on: entry.on };
+        const rows = args[0] === "issue-tree" ? await issueTree(args[1], Number(args[2]), at)
+          : section === "actions" ? fromApiRuns(await gh(args, at)) : await gh(args, at);
         entry.data[section] = rows ?? []; entry.errors[section] = null;
         if (section === "issues") entry.page = Math.min(entry.page, pageCount(entry.data.issues.length) - 1);
       } catch (e) {
@@ -175,9 +196,13 @@ export default class GithubPanel extends View {
     });
   }
 
+  // The query for a section. A search that is just an issue number asks for that issue and
+  // its sub-issues (any state), fetched by issueTree.
   argsFor(section) {
-    return section === "actions" ? runsArgs(this.repo?.nameWithOwner)
-      : section === "prs" ? prArgs(this.state.prs) : issueArgs(this.query, this.state.issues);
+    if (section === "actions") return runsArgs(this.repo?.nameWithOwner);
+    if (section === "prs") return prArgs(this.state.prs);
+    const n = issueNumber(this.query);
+    return n ? ["issue-tree", this.repo?.nameWithOwner, String(n)] : issueArgs(this.query, this.state.issues);
   }
 
   // The shown data was asked with other arguments: drop it so the section shows loading.
@@ -339,11 +364,16 @@ export default class GithubPanel extends View {
       : !issues.length ? this.empty("No issues match", t)
       : v_flex().children(pageOf(issues, this.page).map((i) => this.itemRow(`issue-${i.number}`, i, t, [
         h_flex().gap(8).items_center()
+          // a sub-issue sits under its parent: indented, with ↳
+          .when(i.depth > 0, (e) => e.child(div().flex_none().w(i.depth * 14).text_size(11).text_color(t.dim).text_right().child("↳")))
           .child(div().flex_none().text_size(11).text_color(i.state === "OPEN" ? t.ansi2 : t.ansi5).child(i.state === "OPEN" ? "●" : "✓"))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${i.number}`))
-          .child(div().flex_1().min_w(0).truncate().text_size(12).child(i.title))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).when(i.depth === 0 && i.subs != null, (e) => e.font_semibold()).child(i.title))
+          // its sub-issues done / all
+          .when(i.subs != null, (e) => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border)
+            .text_size(10).text_color(i.subs?.done === i.subs?.total ? t.ansi2 : t.muted).child(`${i.subs?.done}/${i.subs?.total}`)))
           .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(i.updatedAt))),
-        h_flex().pl(16).gap(4).items_center().text_size(10).text_color(t.dim)
+        h_flex().pl(16 + (i.depth ?? 0) * 14 + (i.depth > 0 ? 8 : 0)).gap(4).items_center().text_size(10).text_color(t.dim)
           .children((i.labels ?? []).slice(0, 4).map((l) => div().flex_none().px(5).rounded(4).border_1()
             .border_color(`#${l.color}`).text_color(t.foreground).max_w(120).truncate().child(l.name)))
           .child(div().flex_1().min_w(0).truncate().child(i.author?.login ?? "")),

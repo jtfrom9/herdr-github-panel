@@ -28,7 +28,10 @@ toggles it to the right of the focused pane in any layout.
     the query is empty), then the pinned searches (`accent` border and `selected` fill for the
     running one) with a × each. Then 10 issues a page; the header holds ◀ `page/pages` ▶. Each issue: ● open (`ansi2`) or
     ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
-    in their GitHub color, and the author.
+    in their GitHub color, and the author. An issue with sub-issues shows
+    `done/total` (`ansi2` when all are done). Searching just a number shows
+    that issue (title semibold) and its sub-issues below it, each level
+    indented 14px with ↳, in any state.
   - **Actions** (last 30 runs): a mark by state (● running `working`, ○ queued,
     ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
@@ -76,6 +79,10 @@ toggles it to the right of the focused pane in any layout.
   issues: `--state open|closed` (the switch), plus `--search <query>` when
   there is one; `--state all` instead when the query names a state itself
   (`is:` / `state:` + open / closed / all); `--limit 100`, with `body`;
+  a search that is only an issue number (`issueNumber`) instead reads
+  `gh api repos/<repo>/issues/<n>` and, for each issue with sub-issues,
+  `.../issues/<n>/sub_issues?per_page=100`, 4 levels deep and 300 issues at
+  most, flattened parent-first by `treeRows` (`fromApiIssue` maps REST issues);
   runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
   has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
   (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`
@@ -103,7 +110,8 @@ toggles it to the right of the focused pane in any layout.
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
+  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `issueNumber`, `fromApiIssue`, `treeRows`,
+  `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
 
