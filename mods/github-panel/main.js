@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -52,6 +52,12 @@ const RUN_MARK = { running: "●", queued: "○", success: "✓", failure: "✕"
 const CHECK_TONE = { success: "ansi2", failure: "ansi1", pending: "working", none: "dim", merged: "ansi5", closed: "dim" };
 const CHECK_MARK = { success: "✓", failure: "✕", pending: "●", none: "·", merged: "⇡", closed: "✕" };
 const REVIEW = { APPROVED: ["approved", "ansi2"], CHANGES_REQUESTED: ["changes", "ansi1"], REVIEW_REQUIRED: ["review", "muted"] };
+
+// ["issue-tree", repo, number, ...gh issue list args]: the tree, then the other hits.
+async function numberSearch([, repo, number, ...search], at) {
+  const [tree, found] = await Promise.all([issueTree(repo, Number(number), at), gh(search, at)]);
+  return withMentions(tree, found, number);
+}
 
 // An issue and its sub-issues, TREE_DEPTH levels down and TREE_MAX issues at most, as rows
 // with depths (parent first).
@@ -181,7 +187,7 @@ export default class GithubPanel extends View {
     cx.spawn(async (cx) => {
       try {
         const at = { cwd: entry.cwd, on: entry.on };
-        const rows = args[0] === "issue-tree" ? await issueTree(args[1], Number(args[2]), at)
+        const rows = args[0] === "issue-tree" ? await numberSearch(args, at)
           : section === "actions" ? fromApiRuns(await gh(args, at)) : await gh(args, at);
         entry.data[section] = rows ?? []; entry.errors[section] = null;
         if (section === "issues") entry.page = Math.min(entry.page, pageCount(entry.data.issues.length) - 1);
@@ -196,13 +202,14 @@ export default class GithubPanel extends View {
     });
   }
 
-  // The query for a section. A search that is just an issue number asks for that issue and
-  // its sub-issues (any state), fetched by issueTree.
+  // The query for a section. A search that is just an issue number asks for that issue's
+  // tree (any state) plus the text search for issues mentioning it; see numberSearch.
   argsFor(section) {
     if (section === "actions") return runsArgs(this.repo?.nameWithOwner);
     if (section === "prs") return prArgs(this.state.prs);
     const n = issueNumber(this.query);
-    return n ? ["issue-tree", this.repo?.nameWithOwner, String(n)] : issueArgs(this.query, this.state.issues);
+    const search = issueArgs(this.query, this.state.issues);
+    return n ? ["issue-tree", this.repo?.nameWithOwner, String(n), ...search] : search;
   }
 
   // The shown data was asked with other arguments: drop it so the section shows loading.
@@ -362,7 +369,10 @@ export default class GithubPanel extends View {
     const issues = this.data.issues;
     const list = !issues ? this.empty(this.errors.issues ?? "Loading issues…", t)
       : !issues.length ? this.empty("No issues match", t)
-      : v_flex().children(pageOf(issues, this.page).map((i) => this.itemRow(`issue-${i.number}`, i, t, [
+      : v_flex().children(pageOf(issues, this.page).map((i) => i.divider
+        ? h_flex().px(12).pt(8).pb(4).gap(6).items_center().text_size(10).text_color(t.dim)
+          .child(i.divider).child(div().flex_1().h(1).bg(t.border))
+        : this.itemRow(`issue-${i.number}`, i, t, [
         h_flex().gap(8).items_center()
           // a sub-issue sits under its parent: indented, with ↳
           .when(i.depth > 0, (e) => e.child(div().flex_none().w(i.depth * 14).text_size(11).text_color(t.dim).text_right().child("↳")))
@@ -371,7 +381,7 @@ export default class GithubPanel extends View {
           .child(div().flex_1().min_w(0).truncate().text_size(12).when(i.depth === 0 && i.subs != null, (e) => e.font_semibold()).child(i.title))
           // its sub-issues done / all
           .when(i.subs != null, (e) => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border)
-            .text_size(10).text_color(i.subs?.done === i.subs?.total ? t.ansi2 : t.muted).child(`${i.subs?.done}/${i.subs?.total}`)))
+            .text_size(10).text_color(i.subs?.done === i.subs?.total ? t.ansi2 : t.muted).child(i.subs ? subsLabel(i.subs) : "")))
           .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(i.updatedAt))),
         h_flex().pl(16 + (i.depth ?? 0) * 14 + (i.depth > 0 ? 8 : 0)).gap(4).items_center().text_size(10).text_color(t.dim)
           .children((i.labels ?? []).slice(0, 4).map((l) => div().flex_none().px(5).rounded(4).border_1()

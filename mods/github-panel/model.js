@@ -208,3 +208,16 @@ export function fromApiIssue(r) {
 export function treeRows(node, depth = 0) {
   return [{ ...node.issue, depth }, ...node.children.flatMap((c) => treeRows(c, depth + 1))];
 }
+
+// A number search: the issue's tree first, then a divider row and the text-search hits
+// (issues that mention the number) not already in the tree.
+export function withMentions(tree, found, number) {
+  const seen = new Set(tree.map((i) => i.number));
+  const rest = (found ?? []).filter((i) => !seen.has(i.number)).map((i) => ({ ...i, depth: 0 }));
+  return rest.length ? [...tree, { divider: `Mentions #${number}` }, ...rest] : tree;
+}
+
+// Sub-issue progress as the chip shows it.
+export function subsLabel(subs) {
+  return `sub ${subs.done}/${subs.total} done`;
+}

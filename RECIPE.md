@@ -29,9 +29,10 @@ toggles it to the right of the focused pane in any layout.
     running one) with a × each. Then 10 issues a page; the header holds ◀ `page/pages` ▶. Each issue: ● open (`ansi2`) or
     ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
     in their GitHub color, and the author. An issue with sub-issues shows
-    `done/total` (`ansi2` when all are done). Searching just a number shows
+    `sub done/total done` (`ansi2` when all are done). Searching just a number shows
     that issue (title semibold) and its sub-issues below it, each level
-    indented 14px with ↳, in any state.
+    indented 14px with ↳, in any state; then a `dim` "Mentions #n" divider
+    row with a rule, and the text-search hits not in the tree. Pages count it all.
   - **Actions** (last 30 runs): a mark by state (● running `working`, ○ queued,
     ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
@@ -82,7 +83,8 @@ toggles it to the right of the focused pane in any layout.
   a search that is only an issue number (`issueNumber`) instead reads
   `gh api repos/<repo>/issues/<n>` and, for each issue with sub-issues,
   `.../issues/<n>/sub_issues?per_page=100`, 4 levels deep and 300 issues at
-  most, flattened parent-first by `treeRows` (`fromApiIssue` maps REST issues);
+  most, flattened parent-first by `treeRows` (`fromApiIssue` maps REST issues),
+  alongside the usual issue search, merged by `withMentions`;
   runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
   has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
   (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`

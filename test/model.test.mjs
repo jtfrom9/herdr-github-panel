@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -232,4 +232,19 @@ test("treeRows flattens a parent and its sub-issues depth first, with depths", (
     { issue: { number: 3 }, children: [] },
   ] };
   assert.deepEqual(treeRows(tree).map((i) => [i.number, i.depth]), [[1, 0], [2, 1], [4, 2], [3, 1]]);
+});
+
+test("withMentions: the tree, then a divider and the search hits not already in it", () => {
+  const tree = [{ number: 1, depth: 0 }, { number: 2, depth: 1 }];
+  const found = [{ number: 2 }, { number: 5 }, { number: 1 }, { number: 7 }];
+  assert.deepEqual(withMentions(tree, found, 1), [
+    { number: 1, depth: 0 }, { number: 2, depth: 1 },
+    { divider: "Mentions #1" }, { number: 5, depth: 0 }, { number: 7, depth: 0 },
+  ]);
+  // nothing beyond the tree: no divider
+  assert.deepEqual(withMentions(tree, [{ number: 2 }], 1), tree);
+});
+
+test("subsLabel: sub-issue progress in words", () => {
+  assert.equal(subsLabel({ done: 7, total: 18 }), "sub 7/18 done");
 });
