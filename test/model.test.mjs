@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -175,4 +175,30 @@ test("topHeight: room PRs and Issues need, so Actions gets the rest", () => {
     56 + 3 * 56 + 40 + 28 + 10 * 56 + 320);
   // closed sections ignore their rows
   assert.equal(topHeight({ prsOpen: false, issuesOpen: true, prs: 50, issues: 2, pins: false, expanded: 0 }), 56 + 40 + 2 * 56);
+});
+
+test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
+  assert.deepEqual(runsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
+});
+
+test("fromApiRuns maps REST runs to the panel's shape, with who ran them", () => {
+  const api = { total_count: 2, workflow_runs: [
+    { id: 11, run_number: 170, run_attempt: 2, display_title: "Build", status: "in_progress", conclusion: null,
+      name: "App Build", head_branch: "main", event: "workflow_dispatch", created_at: "2026-12-12T07:00:00Z",
+      run_started_at: "2026-12-12T07:01:00Z", updated_at: "2026-12-12T07:02:00Z", html_url: "https://x/11",
+      actor: { login: "alice" }, triggering_actor: { login: "bob" } },
+    { id: 12, run_number: 9, run_attempt: 1, display_title: "Test", status: "completed", conclusion: "success",
+      name: "CI", head_branch: "dev", event: "push", created_at: "2026-12-12T06:00:00Z",
+      run_started_at: "2026-12-12T06:00:05Z", updated_at: "2026-12-12T06:03:00Z", html_url: "https://x/12",
+      actor: { login: "carol" }, triggering_actor: null },
+  ] };
+  assert.deepEqual(fromApiRuns(api), [
+    { databaseId: 11, number: 170, attempt: 2, displayTitle: "Build", status: "in_progress", conclusion: "",
+      workflowName: "App Build", headBranch: "main", event: "workflow_dispatch", createdAt: "2026-12-12T07:00:00Z",
+      startedAt: "2026-12-12T07:01:00Z", updatedAt: "2026-12-12T07:02:00Z", url: "https://x/11", actor: "bob" },
+    { databaseId: 12, number: 9, attempt: 1, displayTitle: "Test", status: "completed", conclusion: "success",
+      workflowName: "CI", headBranch: "dev", event: "push", createdAt: "2026-12-12T06:00:00Z",
+      startedAt: "2026-12-12T06:00:05Z", updatedAt: "2026-12-12T06:03:00Z", url: "https://x/12", actor: "carol" },
+  ]);
+  assert.deepEqual(fromApiRuns(null), []);
 });

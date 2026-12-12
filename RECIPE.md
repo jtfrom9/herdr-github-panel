@@ -35,7 +35,8 @@ toggles it to the right of the focused pane in any layout.
     title, then its time: running, an outlined pill in the state's color with
     the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
     plain `dim` time since it ended (`2h ago`). Second line: the state word,
-    `took 1m30s` once stopped, `workflow · branch · event`.
+    `took 1m30s` once stopped, `workflow · branch · event`, and who ran it
+    (`muted`).
 - **PR and issue rows**: clicking one shows its description under it (in a
   `canvas` box, rendered as Markdown, selectable; template comments removed,
   "No description." when empty) and tints the row `selected`; ↗ at the row's
@@ -75,8 +76,10 @@ toggles it to the right of the focused pane in any layout.
   issues: `--state open|closed` (the switch), plus `--search <query>` when
   there is one; `--state all` instead when the query names a state itself
   (`is:` / `state:` + open / closed / all); `--limit 100`, with `body`;
-  `gh run list --limit 30 --json databaseId,number,attempt,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url`
-  (a stopped run's `updatedAt` is when it ended).
+  runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
+  has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
+  (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`
+  is when it ended.
 - **Checks rollup:** any failed check or status (failure, timed out, startup
   failure, action required, cancelled; StatusContext FAILURE / ERROR) →
   failure; else any not completed or not SUCCESS → pending; else success;
@@ -100,7 +103,7 @@ toggles it to the right of the focused pane in any layout.
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `normPath`, `isUnder`, `agentsSettled`,
+  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
 

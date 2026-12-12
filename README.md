@@ -53,8 +53,8 @@ PRs, issues and runs it just made show up by themselves.
 
 ## What it runs
 
-- **Programs:** `gh repo view`, `gh run list`, `gh issue list`, `gh pr list`
-  (read-only), and `open` / `xdg-open` / `cmd /c start` to open links.
+- **Programs:** `gh repo view`, `gh api repos/<repo>/actions/runs`,
+  `gh issue list`, `gh pr list` (all read-only), `git rev-parse`, and `open` / `xdg-open` / `cmd /c start` to open links.
 - **Network:** only through `gh` (api.github.com).
 - **Files:** none outside its own folder.
 

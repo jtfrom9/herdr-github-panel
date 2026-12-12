@@ -7,12 +7,11 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
-const RUN_FIELDS = "databaseId,number,attempt,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url";
 const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
 const SLOW_MS = 60000;
 const RETRY_MS = 60000; // a folder found not to be a GitHub repo is asked again after this
@@ -161,7 +160,8 @@ export default class GithubPanel extends View {
     entry.loading[section] = true; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const rows = await gh(args, { cwd: entry.cwd, on: entry.on });
+        const got = await gh(args, { cwd: entry.cwd, on: entry.on });
+        const rows = section === "actions" ? fromApiRuns(got) : got;
         entry.data[section] = rows ?? []; entry.errors[section] = null;
         if (section === "issues") entry.page = Math.min(entry.page, pageCount(entry.data.issues.length) - 1);
       } catch (e) {
@@ -176,7 +176,7 @@ export default class GithubPanel extends View {
   }
 
   argsFor(section) {
-    return section === "actions" ? ["run", "list", "--limit", "30", "--json", RUN_FIELDS]
+    return section === "actions" ? runsArgs(this.repo?.nameWithOwner)
       : section === "prs" ? prArgs(this.state.prs) : issueArgs(this.query, this.state.issues);
   }
 
@@ -372,7 +372,8 @@ export default class GithubPanel extends View {
           h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
             .child(div().flex_none().text_color(tone).child(s))
             .when(time.kind === "ended", (e) => e.child(div().flex_none().child(`took ${time.took}`)))
-            .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`)),
+            .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`))
+            .when(Boolean(r.actor), (e) => e.child(div().flex_none().max_w(120).truncate().text_color(t.muted).child(r.actor))),
         ]);
     }));
   }

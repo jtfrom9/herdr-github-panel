@@ -168,3 +168,19 @@ export function topHeight({ prsOpen, issuesOpen, prs = 0, issues = 0, pins = fal
   if (issuesOpen) h += 40 + (pins ? 28 : 0) + (issues ? issues * 56 : 34);
   return h + expanded * 320;
 }
+
+// The latest 30 workflow runs through the REST API (`gh run list` has no actor field).
+export function runsArgs(repo) {
+  return ["api", `repos/${repo}/actions/runs?per_page=30`];
+}
+
+// REST runs in the shape the panel shows; `actor` is who started this attempt
+// (triggering_actor: the re-runner for a re-run), else whose push or event it was.
+export function fromApiRuns(api) {
+  return (api?.workflow_runs ?? []).map((r) => ({
+    databaseId: r.id, number: r.run_number, attempt: r.run_attempt, displayTitle: r.display_title,
+    status: r.status, conclusion: r.conclusion ?? "", workflowName: r.name, headBranch: r.head_branch,
+    event: r.event, createdAt: r.created_at, startedAt: r.run_started_at, updatedAt: r.updated_at,
+    url: r.html_url, actor: r.triggering_actor?.login ?? r.actor?.login ?? "",
+  }));
+}
