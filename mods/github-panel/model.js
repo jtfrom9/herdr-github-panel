@@ -221,3 +221,51 @@ export function withMentions(tree, found, number) {
 export function subsLabel(subs) {
   return `sub ${subs.done}/${subs.total} done`;
 }
+
+// A run's jobs with their steps (the latest attempt).
+export function jobsArgs(repo, runId) {
+  return ["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`];
+}
+
+// REST jobs and steps in the shape the panel shows; runState reads their status too.
+export function fromApiJobs(api) {
+  return (api?.jobs ?? []).map((j) => ({
+    id: j.id, name: j.name, status: j.status, conclusion: j.conclusion ?? "",
+    startedAt: j.started_at ?? null, completedAt: j.completed_at ?? null, url: j.html_url,
+    steps: (j.steps ?? []).map((s) => ({
+      number: s.number, name: s.name, status: s.status, conclusion: s.conclusion ?? "",
+      startedAt: s.started_at ?? null, completedAt: s.completed_at ?? null,
+    })),
+  }));
+}
+
+// A job's or step's time: elapsed while running, how long it took once done, else "".
+export function jobTime(j, now = Date.now()) {
+  const start = Date.parse(j.startedAt);
+  if (Number.isNaN(start)) return "";
+  const state = runState(j);
+  if (state === "running") return span(now - start);
+  if (state === "queued") return "";
+  const end = Date.parse(j.completedAt);
+  return Number.isNaN(end) ? "" : span(end - start);
+}
+
+// A job lists its steps while running or after failing; others stay one line.
+export function stepsShown(job) {
+  const s = runState(job);
+  return (s === "running" || s === "failure") && job.steps.length > 0;
+}
+
+export function stepProgress(job) {
+  return { done: job.steps.filter((s) => s.status === "completed").length, total: job.steps.length };
+}
+
+// An open run's jobs need loading: never loaded, the run changed since (it finished,
+// was re-run), or every `every` ms while it is going; not while a load is out.
+export function jobsDue(run, jobs, every, now = Date.now()) {
+  if (!jobs) return true;
+  if (jobs.loading) return false;
+  if (jobs.updatedAt !== run.updatedAt) return true;
+  const s = runState(run);
+  return (s === "running" || s === "queued") && isStale(jobs.fetchedAt, every, now);
+}

@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -94,6 +94,7 @@ export default class GithubPanel extends View {
     try { open = JSON.parse(localStorage.getItem("open") ?? "{}"); } catch {}
     this.open = { prs: open.prs ?? true, issues: open.issues ?? true, actions: open.actions ?? true };
     this.expanded = new Set(); // "pr-12", "issue-34": rows showing their description
+    this.runsOpen = new Set(); // workflow run ids showing their jobs
     this.folders = new Map();  // folder|machine -> { repo, root } or { error, at }
     this.cache = new Map();    // owner/repo -> its sections' data, kept while the panel lives
     this.cur = null;           // the shown repo's cache entry
@@ -134,6 +135,37 @@ export default class GithubPanel extends View {
       const every = s === "actions" && anyActive(this.data.actions ?? []) ? FAST_MS : SLOW_MS;
       if (isStale(this.cur.fetchedAt[s], every)) this.load(s, cx, false);
     }
+    if (this.open.actions) this.loadJobs(cx);
+  }
+
+  // Load the jobs of the open runs that are due (see jobsDue), into the shown repo's entry.
+  loadJobs(cx) {
+    const entry = this.cur, repo = this.repo?.nameWithOwner;
+    if (!entry || !repo) return;
+    entry.jobs ??= new Map(); // run id -> { list, error, loading, fetchedAt, updatedAt }
+    for (const r of entry.data.actions ?? []) {
+      if (!this.runsOpen.has(r.databaseId)) continue;
+      const had = entry.jobs.get(r.databaseId);
+      if (!jobsDue(r, had, FAST_MS)) continue;
+      const jobs = { list: had?.list ?? null, error: null, loading: true, fetchedAt: had?.fetchedAt, updatedAt: r.updatedAt };
+      entry.jobs.set(r.databaseId, jobs);
+      cx.spawn(async (cx) => {
+        try {
+          jobs.list = fromApiJobs(await gh(jobsArgs(repo, r.databaseId), { cwd: entry.cwd, on: entry.on }));
+        } catch (e) {
+          jobs.error = String(e.message ?? e);
+        } finally {
+          jobs.loading = false; jobs.fetchedAt = Date.now();
+          cx.notify();
+        }
+      });
+    }
+  }
+
+  toggleRun(id, cx) {
+    if (this.runsOpen.has(id)) this.runsOpen.delete(id); else this.runsOpen.add(id);
+    this.loadJobs(cx);
+    cx.notify();
   }
 
   // Show a folder's repo: from what is already known, or by asking gh and git once.
@@ -163,7 +195,7 @@ export default class GithubPanel extends View {
       cx.notify(); return;
     }
     const name = found.repo.nameWithOwner;
-    if (this.repo?.nameWithOwner !== name) this.expanded.clear();
+    if (this.repo?.nameWithOwner !== name) { this.expanded.clear(); this.runsOpen.clear(); }
     this.repo = found.repo; this.root = found.root; this.error = null;
     let entry = this.cache.get(name);
     if (!entry) {
@@ -197,6 +229,7 @@ export default class GithubPanel extends View {
         entry.loading[section] = false; entry.fetchedAt[section] = Date.now();
         // asked for something else meanwhile (a search, open/closed): load again
         if (entry === this.cur && JSON.stringify(this.argsFor(section)) !== key) this.load(section, cx, true);
+        else if (section === "actions" && entry === this.cur) this.loadJobs(cx); // a run may have finished
         cx.notify();
       }
     });
@@ -402,19 +435,53 @@ export default class GithubPanel extends View {
         ? div().flex_none().text_size(10).text_color(t.dim).child(time.text)
         : div().flex_none().px(5).rounded(4).text_size(10).font_semibold().text_color(tone).border_1().border_color(tone)
           .child(time.kind === "running" ? `▶ ${time.text}` : `queued ${time.text}`);
-      return v_flex().id(`run-${r.databaseId}`).px(12).py(6).gap(2).cursor_pointer().border_b(1).border_color(t.border)
-        .hover((st) => st.bg(t.hover)).on_click(() => openUrl(r.url)).children([
-          h_flex().gap(8).items_center()
-            .child(div().w(14).flex_none().text_color(tone).child(RUN_MARK[s]))
-            .child(div().flex_none().text_size(11).text_color(t.dim).child(r.attempt > 1 ? `#${r.number}·${r.attempt}` : `#${r.number}`))
-            .child(div().flex_1().min_w(0).truncate().text_size(12).child(r.displayTitle))
-            .child(when),
-          h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
-            .child(div().flex_none().text_color(tone).child(s))
-            .when(time.kind === "ended", (e) => e.child(div().flex_none().child(`took ${time.took}`)))
-            .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`))
-            .when(Boolean(r.actor), (e) => e.child(div().flex_none().max_w(120).truncate().text_color(t.muted).child(r.actor))),
-        ]);
+      const key = `run-${r.databaseId}`, shown = this.runsOpen.has(r.databaseId);
+      return v_flex().id(key).border_b(1).border_color(t.border)
+        .child(h_flex().id(`${key}-head`).pl(12).pr(6).py(6).gap(4).items_start().cursor_pointer()
+          .when(shown, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover))
+          .on_click((_e, cx) => this.toggleRun(r.databaseId, cx))
+          .child(v_flex().flex_1().min_w(0).gap(2).children([
+            h_flex().gap(8).items_center()
+              .child(div().w(14).flex_none().text_color(tone).child(RUN_MARK[s]))
+              .child(div().flex_none().text_size(11).text_color(t.dim).child(r.attempt > 1 ? `#${r.number}·${r.attempt}` : `#${r.number}`))
+              .child(div().flex_1().min_w(0).truncate().text_size(12).child(r.displayTitle))
+              .child(when),
+            h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
+              .child(div().flex_none().text_color(tone).child(s))
+              .when(time.kind === "ended", (e) => e.child(div().flex_none().child(`took ${time.took}`)))
+              .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`))
+              .when(Boolean(r.actor), (e) => e.child(div().flex_none().max_w(120).truncate().text_color(t.muted).child(r.actor))),
+          ]))
+          .child(this.iconBtn(`${key}-open`, "↗", t, () => openUrl(r.url))))
+        .when(shown, (e) => e.child(this.jobsBox(key, r.databaseId, t)));
+    }));
+  }
+
+  // An open run's jobs: mark, name, steps done and time; a running or failed job lists
+  // its steps. ↗ opens a job's log on GitHub.
+  jobsBox(key, runId, t) {
+    const jobs = this.cur?.jobs?.get(runId);
+    const box = v_flex().id(`${key}-jobs`).mx(12).mb(8).mt(2).py(4).rounded(6).bg(t.canvas).border_1().border_color(t.border);
+    const note = (text) => div().px(10).py(4).text_size(11).text_color(t.dim).child(text);
+    if (!jobs?.list) return box.child(note(jobs?.error ?? "Loading jobs…"));
+    if (!jobs.list.length) return box.child(note(jobs.error ?? "No jobs"));
+    return box.children(jobs.list.map((j) => {
+      const js = runState(j), tone = t[RUN_TONE[js]] ?? t.muted, prog = stepProgress(j);
+      const head = h_flex().pl(10).pr(4).py(2).gap(6).items_center().text_size(11)
+        .child(div().w(12).flex_none().text_color(tone).child(RUN_MARK[js]))
+        .child(div().flex_1().min_w(0).truncate().when(js === "running", (e) => e.font_semibold()).child(j.name))
+        .when(js === "running" && prog.total > 0, (e) => e.child(div().flex_none().text_size(10).text_color(t.muted).child(`${prog.done}/${prog.total}`)))
+        .child(div().flex_none().text_size(10).text_color(t.dim).child(jobTime(j)))
+        .child(this.iconBtn(`${key}-job-${j.id}`, "↗", t, () => openUrl(j.url)));
+      if (!stepsShown(j)) return head;
+      return v_flex().child(head).children(j.steps.map((st) => {
+        const ss = runState(st), stone = t[RUN_TONE[ss]] ?? t.muted, now = ss === "running" || ss === "failure";
+        return h_flex().pl(28).pr(30).py(1).gap(6).items_center().text_size(10)
+          .text_color(now ? t.foreground : t.dim)
+          .child(div().w(12).flex_none().text_color(stone).child(RUN_MARK[ss]))
+          .child(div().flex_1().min_w(0).truncate().child(st.name))
+          .child(div().flex_none().text_color(t.dim).child(jobTime(st)));
+      }));
     }));
   }
 

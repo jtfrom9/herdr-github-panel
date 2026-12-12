@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -247,4 +247,59 @@ test("withMentions: the tree, then a divider and the search hits not already in 
 
 test("subsLabel: sub-issue progress in words", () => {
   assert.equal(subsLabel({ done: 7, total: 18 }), "sub 7/18 done");
+});
+
+test("jobsArgs asks for a run's jobs with their steps", () => {
+  assert.deepEqual(jobsArgs("i-eight/zoo", 11), ["api", "repos/i-eight/zoo/actions/runs/11/jobs?per_page=100"]);
+});
+
+test("fromApiJobs maps REST jobs and their steps", () => {
+  const api = { total_count: 1, jobs: [
+    { id: 5, name: "build (ubuntu)", status: "in_progress", conclusion: null, started_at: "2026-12-12T07:01:00Z",
+      completed_at: null, html_url: "https://x/job/5", steps: [
+        { number: 1, name: "Set up job", status: "completed", conclusion: "success", started_at: "2026-12-12T07:01:00Z", completed_at: "2026-12-12T07:01:02Z" },
+        { number: 2, name: "Run tests", status: "in_progress", conclusion: null, started_at: "2026-12-12T07:01:02Z", completed_at: null },
+      ] },
+    { id: 6, name: "lint", status: "queued", conclusion: null, started_at: null, completed_at: null, html_url: "https://x/job/6" },
+  ] };
+  assert.deepEqual(fromApiJobs(api), [
+    { id: 5, name: "build (ubuntu)", status: "in_progress", conclusion: "", startedAt: "2026-12-12T07:01:00Z",
+      completedAt: null, url: "https://x/job/5", steps: [
+        { number: 1, name: "Set up job", status: "completed", conclusion: "success", startedAt: "2026-12-12T07:01:00Z", completedAt: "2026-12-12T07:01:02Z" },
+        { number: 2, name: "Run tests", status: "in_progress", conclusion: "", startedAt: "2026-12-12T07:01:02Z", completedAt: null },
+      ] },
+    { id: 6, name: "lint", status: "queued", conclusion: "", startedAt: null, completedAt: null, url: "https://x/job/6", steps: [] },
+  ]);
+  assert.deepEqual(fromApiJobs(null), []);
+});
+
+test("jobTime: elapsed while running, duration once done, nothing before it starts", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  assert.equal(jobTime({ status: "in_progress", startedAt: "2026-12-12T11:58:30Z" }, now), "1m30s");
+  assert.equal(jobTime({ status: "completed", conclusion: "success", startedAt: "2026-12-12T11:00:00Z", completedAt: "2026-12-12T11:00:42Z" }, now), "42s");
+  assert.equal(jobTime({ status: "queued", startedAt: null }, now), "");
+  assert.equal(jobTime({ status: "completed", conclusion: "skipped", startedAt: null, completedAt: null }, now), "");
+});
+
+test("stepsShown: steps of a running or failed job", () => {
+  assert.equal(stepsShown({ status: "in_progress", conclusion: "", steps: [{}] }), true);
+  assert.equal(stepsShown({ status: "completed", conclusion: "failure", steps: [{}] }), true);
+  assert.equal(stepsShown({ status: "completed", conclusion: "success", steps: [{}] }), false);
+  assert.equal(stepsShown({ status: "queued", conclusion: "", steps: [] }), false);
+});
+
+test("stepProgress: steps finished out of all", () => {
+  assert.deepEqual(stepProgress({ steps: [{ status: "completed" }, { status: "in_progress" }, { status: "queued" }] }), { done: 1, total: 3 });
+  assert.deepEqual(stepProgress({ steps: [] }), { done: 0, total: 0 });
+});
+
+test("jobsDue: an open run's jobs load first, poll while it runs, and once more after it changes", () => {
+  const now = 100_000;
+  const going = { status: "in_progress", updatedAt: "a" }, done = { status: "completed", conclusion: "success", updatedAt: "b" };
+  assert.equal(jobsDue(going, undefined, 10_000, now), true);
+  assert.equal(jobsDue(going, { fetchedAt: 95_000, updatedAt: "a" }, 10_000, now), false);
+  assert.equal(jobsDue(going, { fetchedAt: 90_000, updatedAt: "a" }, 10_000, now), true);
+  assert.equal(jobsDue(done, { fetchedAt: 0, updatedAt: "b" }, 10_000, now), false); // finished and seen
+  assert.equal(jobsDue(done, { fetchedAt: 99_000, updatedAt: "a" }, 10_000, now), true); // it finished since
+  assert.equal(jobsDue(going, { fetchedAt: 0, updatedAt: "a", loading: true }, 10_000, now), false);
 });
