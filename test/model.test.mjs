@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -302,4 +302,15 @@ test("jobsDue: an open run's jobs load first, poll while it runs, and once more 
   assert.equal(jobsDue(done, { fetchedAt: 0, updatedAt: "b" }, 10_000, now), false); // finished and seen
   assert.equal(jobsDue(done, { fetchedAt: 99_000, updatedAt: "a" }, 10_000, now), true); // it finished since
   assert.equal(jobsDue(going, { fetchedAt: 0, updatedAt: "a", loading: true }, 10_000, now), false);
+});
+
+test("strandedPanes: the mod's panes left alone in their tab", () => {
+  const panes = [
+    { pane: "p1", tab: "t1", terminal: "a" }, { pane: "p2", tab: "t1", terminal: null, mod: "github-panel" },
+    { pane: "p3", tab: "t2", terminal: null, mod: "github-panel" },
+    { pane: "p4", tab: "t3", terminal: null, mod: "github-panel" }, { pane: "p5", tab: "t3", terminal: null, mod: "other" },
+    { pane: "p6", tab: "t4", terminal: null, mod: "other" },
+  ];
+  assert.deepEqual(strandedPanes(panes, "github-panel"), ["p3"]);
+  assert.deepEqual(strandedPanes([], "github-panel"), []);
 });

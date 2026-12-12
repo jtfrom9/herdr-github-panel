@@ -110,7 +110,8 @@ toggles it to the right of the focused pane in any layout.
   the mod, which closes the shown tab's `github-panel` pane if it has one, or
   else runs `pane.split {direction: "right", mod: "github-panel"}`, then
   closes itself (so the next press opens it again). × closes the panel's own
-  pane.
+  pane. When the pane it was split from closes and the panel is left alone in
+  its tab, it closes itself within 2 s (`strandedPanes`), so the tab closes.
 
 ## Built from
 
@@ -126,7 +127,7 @@ toggles it to the right of the focused pane in any layout.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
   `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `jobsArgs`, `fromApiJobs`, `jobTime`,
-  `stepsShown`, `stepProgress`, `jobsDue`, `issueNumber`, `fromApiIssue`, `treeRows`,
+  `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
   `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
@@ -161,4 +162,6 @@ toggles it to the right of the focused pane in any layout.
 - After an agent in the repo finishes (e.g. pushes or opens a PR), the panel
   shows the result within a few seconds.
 - In a folder that isn't a GitHub repository, it says so.
+- Closing the terminal beside the panel, when they are the tab's only panes,
+  closes the panel and the tab.
 - `node --test test/model.test.mjs` passes.

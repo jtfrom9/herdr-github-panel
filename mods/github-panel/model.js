@@ -269,3 +269,11 @@ export function jobsDue(run, jobs, every, now = Date.now()) {
   const s = runState(run);
   return (s === "running" || s === "queued") && isStale(jobs.fetchedAt, every, now);
 }
+
+// The mod's panes that are the only pane left in their tab: the pane they were split
+// from has closed, and closing them lets Herdr close the tab.
+export function strandedPanes(panes, mod) {
+  const perTab = new Map();
+  for (const p of panes) perTab.set(p.tab, (perTab.get(p.tab) ?? 0) + 1);
+  return panes.filter((p) => p.mod === mod && perTab.get(p.tab) === 1).map((p) => p.pane);
+}

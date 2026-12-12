@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -119,9 +119,11 @@ export default class GithubPanel extends View {
   get page() { return this.cur?.page ?? 0; }
   set page(n) { if (this.cur) this.cur.page = n; }
 
-  // Follow the focused terminal's repo; refresh at once when an agent working in it
-  // stops, else each open section when it's due.
+  // Close a panel left alone in its tab; follow the focused terminal's repo; refresh at
+  // once when an agent working in it stops, else each open section when it's due.
   tick(cx) {
+    // the pane this panel was split from has closed: close the panel so the tab closes too
+    for (const pane of strandedPanes(panes(), MOD)) run("pane.close", { pane });
     const loc = location();
     const context = JSON.stringify(loc);
     if (context !== this.context) { this.context = context; this.switchTo(loc, context, cx); }
