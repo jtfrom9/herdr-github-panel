@@ -30,7 +30,8 @@ toggles it to the right of the focused pane in any layout.
     ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
     in their GitHub color, and the author.
   - **Actions** (last 30 runs): a mark by state (● running `working`, ○ queued,
-    ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), the run
+    ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
+    `dim` (the workflow's run number; `#170·2` for a second attempt), the run
     title, then its time: running, an outlined pill in the state's color with
     the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
     plain `dim` time since it ended (`2h ago`). Second line: the state word,
@@ -74,7 +75,7 @@ toggles it to the right of the focused pane in any layout.
   issues: `--state open|closed` (the switch), plus `--search <query>` when
   there is one; `--state all` instead when the query names a state itself
   (`is:` / `state:` + open / closed / all); `--limit 100`, with `body`;
-  `gh run list --limit 30 --json databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url`
+  `gh run list --limit 30 --json databaseId,number,attempt,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url`
   (a stopped run's `updatedAt` is when it ended).
 - **Checks rollup:** any failed check or status (failure, timed out, startup
   failure, action required, cancelled; StatusContext FAILURE / ERROR) →

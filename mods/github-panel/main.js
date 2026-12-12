@@ -12,7 +12,7 @@ import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pa
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
-const RUN_FIELDS = "databaseId,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url";
+const RUN_FIELDS = "databaseId,number,attempt,displayTitle,status,conclusion,workflowName,headBranch,event,createdAt,startedAt,updatedAt,url";
 const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
 const SLOW_MS = 60000;
 const RETRY_MS = 60000; // a folder found not to be a GitHub repo is asked again after this
@@ -366,6 +366,7 @@ export default class GithubPanel extends View {
         .hover((st) => st.bg(t.hover)).on_click(() => openUrl(r.url)).children([
           h_flex().gap(8).items_center()
             .child(div().w(14).flex_none().text_color(tone).child(RUN_MARK[s]))
+            .child(div().flex_none().text_size(11).text_color(t.dim).child(r.attempt > 1 ? `#${r.number}·${r.attempt}` : `#${r.number}`))
             .child(div().flex_1().min_w(0).truncate().text_size(12).child(r.displayTitle))
             .child(when),
           h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
