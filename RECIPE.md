@@ -23,8 +23,9 @@ toggles it to the right of the focused pane in any layout.
     the review decision (approved `ansi2`, changes `ansi1`, review
     `muted`), `branch · author`.
   - **Issues**: a 28px search box ("Search issues (Enter)") with 📌 beside it
-    (pins the typed search; dimmed when empty or already pinned). Pinned
-    searches follow as 20px chips (`accent` border and `selected` fill for the
+    (pins the typed search; dimmed when empty or already pinned). Below it a
+    row of 20px chips: **All** first, always there (no search; chosen when
+    the query is empty), then the pinned searches (`accent` border and `selected` fill for the
     running one) with a × each. Then 10 issues a page; the header holds ◀ `page/pages` ▶. Each issue: ● open (`ansi2`) or
     ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
     in their GitHub color, and the author.

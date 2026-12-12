@@ -306,13 +306,21 @@ export default class GithubPanel extends View {
   issuesBody(t) {
     const pins = this.pins, typed = this.input.value().trim();
     const canPin = Boolean(typed) && !pins.includes(typed);
-    const search = h_flex().mx(10).mt(6).mb(pins.length ? 4 : 6).gap(4).flex_none().items_center()
+    const search = h_flex().mx(10).mt(6).mb(4).gap(4).flex_none().items_center()
       .child(h_flex().id("issue-search").flex_1().min_w(0).h(28).px(10).items_center().rounded(6)
         .border_1().border_color(t.input).bg(t.canvas).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
       .child(this.iconBtn("issue-pin", "📌", t, (cx) => { this.pins = pinned(this.pins, this.input.value()); cx.notify(); }, canPin));
+    // "All" (no search) always comes first; then the pinned searches.
+    const all = !this.query;
     const chips = h_flex().mx(10).mb(6).gap(4).flex_wrap().flex_none()
+      .child(h_flex().id("pin-all").h(20).px(8).items_center().rounded(10).border_1()
+        .border_color(all ? t.accent : t.border).bg(all ? t.selected : t.canvas).text_size(11)
+        .text_color(all ? t.foreground : t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => this.search("", cx))
+        .child("All"))
       .children(pins.map((q, n) => {
         const on = q === this.query;
         return h_flex().id(`pin-${n}`).h(20).pl(7).pr(2).gap(2).items_center().rounded(10).border_1()
@@ -340,7 +348,7 @@ export default class GithubPanel extends View {
             .border_color(`#${l.color}`).text_color(t.foreground).max_w(120).truncate().child(l.name)))
           .child(div().flex_1().min_w(0).truncate().child(i.author?.login ?? "")),
       ])));
-    return v_flex().child(search).when(pins.length > 0, (e) => e.child(chips)).child(list);
+    return v_flex().child(search).child(chips).child(list);
   }
 
   actionsBody(t) {
@@ -394,7 +402,7 @@ export default class GithubPanel extends View {
     const need = topHeight({
       prsOpen: this.open.prs, issuesOpen: this.open.issues,
       prs: this.data.prs?.length ?? 0, issues: pageOf(issues ?? [], this.page).length,
-      pins: this.pins.length > 0, expanded: this.expanded.size,
+      pins: true, expanded: this.expanded.size, // the chip row always shows "All"
     });
     const top = scroller("gh-top", div().flex_1().flex_grow(4).min_h(0).max_h(need),
       v_flex()
