@@ -67,6 +67,11 @@ export function issueArgs(query, state = "open") {
   return ["issue", "list", "--search", q, "--state", namesState ? "all" : state, ...tail];
 }
 
+// The search a clicked label chip runs; quoted, as label names may hold spaces.
+export function labelQuery(name) {
+  return `label:"${name}"`;
+}
+
 // Every open pull request, or the latest 50 closed ones (merged included).
 export function prArgs(state = "open") {
   return ["pr", "list", "--state", state, "--limit", state === "open" ? "200" : "50", "--json", PR_FIELDS];

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -59,6 +59,11 @@ test("issueArgs: open or closed issues, up to 100 with bodies", () => {
   assert.deepEqual(issueArgs("crash", "closed"), ["issue", "list", "--search", "crash", "--state", "closed", "--limit", "100", "--json", fields]);
   // a query that names a state chooses it itself
   assert.deepEqual(issueArgs("crash is:closed", "open"), ["issue", "list", "--search", "crash is:closed", "--state", "all", "--limit", "100", "--json", fields]);
+});
+
+test("labelQuery: the search a clicked label runs", () => {
+  assert.equal(labelQuery("refactor"), 'label:"refactor"');
+  assert.equal(labelQuery("good first issue"), 'label:"good first issue"');
 });
 
 test("prArgs: every open PR, or the latest 50 closed or merged", () => {

@@ -28,7 +28,8 @@ toggles it to the right of the focused pane in any layout.
     the query is empty), then the pinned searches (`accent` border and `selected` fill for the
     running one) with a × each. Then 10 issues a page; the header holds ◀ `page/pages` ▶. Each issue: ● open (`ansi2`) or
     ✓ closed (`ansi5`), `#number`, title, age; then up to four labels outlined
-    in their GitHub color, and the author. An issue with sub-issues shows
+    in their GitHub color (clicking one searches `label:"name"`), and the
+    author. An issue with sub-issues shows
     `sub done/total done` (`ansi2` when all are done). Searching just a number shows
     that issue (title semibold) and its sub-issues below it, each level
     indented 14px with ↳, in any state; then a `dim` "Mentions #n" divider

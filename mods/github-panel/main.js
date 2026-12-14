@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -420,8 +420,13 @@ export default class GithubPanel extends View {
             .text_size(10).text_color(i.subs?.done === i.subs?.total ? t.ansi2 : t.muted).child(i.subs ? subsLabel(i.subs) : "")))
           .child(div().flex_none().text_size(10).text_color(t.dim).child(ago(i.updatedAt))),
         h_flex().pl(16 + (i.depth ?? 0) * 14 + (i.depth > 0 ? 8 : 0)).gap(4).items_center().text_size(10).text_color(t.dim)
-          .children((i.labels ?? []).slice(0, 4).map((l) => div().flex_none().px(5).rounded(4).border_1()
-            .border_color(`#${l.color}`).text_color(t.foreground).max_w(120).truncate().child(l.name)))
+          // a label chip searches for its issues
+          .children((i.labels ?? []).slice(0, 4).map((l, n) => div().id(`issue-${i.number}-label-${n}`).flex_none().px(5).rounded(4).border_1()
+            .border_color(`#${l.color}`).text_color(t.foreground).max_w(120).truncate()
+            .cursor_pointer().hover((s) => s.bg(t.hover))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); this.search(labelQuery(l.name), cx); })
+            .child(l.name)))
           .child(div().flex_1().min_w(0).truncate().child(i.author?.login ?? "")),
       ])));
     return v_flex().child(search).child(chips).child(list);

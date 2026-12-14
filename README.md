@@ -35,6 +35,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | ↗ on a row | Open it in the browser (on a job: its log) |
 | Open / Closed in the PR and Issues headers | Switch between open and closed (closed PRs include merged ones; the latest 50) |
 | Issues search box | Enter searches with GitHub's issue search syntax (`label:bug crash`, `is:closed ...`); empty shows open issues; just a number (`371` or `#371`) shows that issue with its sub-issues as a tree, then a "Mentions #371" divider and the other issues the text search finds |
+| Issue label | Searches for that label's issues (`label:"refactor"`) |
 | 📌 next to the search box | Pin the typed search for this repository; click a pinned chip to run it, × to unpin; the first chip, **All**, is always there and clears the search |
 | ◀ ▶ in the Issues header | Page through issues, 10 at a time |
 | ↻ / × | Refresh every open section now / close the panel |
