@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -140,13 +140,14 @@ export default class GithubPanel extends View {
     if (this.open.actions) this.loadJobs(cx);
   }
 
-  // Load the jobs of the open runs that are due (see jobsDue), into the shown repo's entry.
+  // Load the jobs of the open runs, and of queued ones (see withJobs), that are due (see
+  // jobsDue), into the shown repo's entry.
   loadJobs(cx) {
     const entry = this.cur, repo = this.repo?.nameWithOwner;
     if (!entry || !repo) return;
     entry.jobs ??= new Map(); // run id -> { list, error, loading, fetchedAt, updatedAt }
     for (const r of entry.data.actions ?? []) {
-      if (!this.runsOpen.has(r.databaseId)) continue;
+      if (!this.runsOpen.has(r.databaseId) && runState(r) !== "queued") continue;
       const had = entry.jobs.get(r.databaseId);
       if (!jobsDue(r, had, FAST_MS)) continue;
       const jobs = { list: had?.list ?? null, error: null, loading: true, fetchedAt: had?.fetchedAt, updatedAt: r.updatedAt };
@@ -430,7 +431,8 @@ export default class GithubPanel extends View {
     const runs = this.data.actions;
     if (!runs) return this.empty(this.errors.actions ?? "Loading runs…", t);
     if (!runs.length) return this.empty("No workflow runs", t);
-    return v_flex().children(runs.map((r) => {
+    return v_flex().children(runs.map((run) => {
+      const r = withJobs(run, this.cur?.jobs?.get(run.databaseId)?.list);
       const s = runState(r), tone = t[RUN_TONE[s]] ?? t.muted, time = runTime(r);
       // running: a live elapsed time in a tinted pill; queued: waiting time; stopped: since it ended
       const when = time.kind === "ended"

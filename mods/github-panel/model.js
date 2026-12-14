@@ -239,6 +239,13 @@ export function fromApiJobs(api) {
   }));
 }
 
+// GitHub keeps a run "queued" while any job waits for a runner, even with another job
+// running; with its jobs loaded, such a run shows as running.
+export function withJobs(run, jobs) {
+  if (runState(run) !== "queued" || !jobs?.some((j) => runState(j) === "running")) return run;
+  return { ...run, status: "in_progress" };
+}
+
 // A job's or step's time: elapsed while running, how long it took once done, else "".
 export function jobTime(j, now = Date.now()) {
   const start = Date.parse(j.startedAt);

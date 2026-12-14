@@ -40,7 +40,9 @@ toggles it to the right of the focused pane in any layout.
     the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
     plain `dim` time since it ended (`2h ago`). Second line: the state word,
     `took 1m30s` once stopped, `workflow · branch · event`, and who ran it
-    (`muted`). ↗ at the row's right opens the run on GitHub.
+    (`muted`). ↗ at the row's right opens the run on GitHub. GitHub keeps a run
+    `queued` while any job waits for a runner, so a queued run's jobs are loaded
+    too, and one with a running job shows as running.
 - **PR and issue rows**: clicking one shows its description under it (in a
   `canvas` box, rendered as Markdown, selectable; template comments removed,
   "No description." when empty) and tints the row `selected`; ↗ at the row's
