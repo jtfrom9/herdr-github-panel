@@ -153,15 +153,14 @@ export function span(ms) {
 }
 
 // What a run's time line says: how long it has been running (or waiting), or, once
-// stopped, how long ago it ended and how long it took.
+// stopped, how long ago it ended and, in parentheses, how long it took: "3d (30m12s)".
 export function runTime(run, now = Date.now()) {
   const state = runState(run);
   const start = Date.parse(run.startedAt || run.createdAt);
   if (state === "running") return { kind: "running", text: span(now - start) };
   if (state === "queued") return { kind: "queued", text: span(now - Date.parse(run.createdAt || run.startedAt)) };
   const end = Date.parse(run.updatedAt);
-  const since = ago(run.updatedAt, now);
-  return { kind: "ended", text: since === "now" ? "just now" : `${since} ago`, took: span(end - start) };
+  return { kind: "ended", text: `${ago(run.updatedAt, now)} (${span(end - start)})` };
 }
 
 // How an open section is sized: its share of the panel's height (2:6:2), at least the height it

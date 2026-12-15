@@ -43,7 +43,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 
 All open pull requests are listed. A running workflow shows a live `▶ 3m12s`
 since it started (queued ones `queued 40s`); a stopped one shows how long ago
-it ended (`2h ago`) and `took 1m30s`. Actions takes the rest of the pane's height
+it ended and how long it took (`2h (1m30s)`). Actions takes the rest of the pane's height
 and scrolls on its own.
 
 **Updates.** The panel follows the repository of the focused terminal (while

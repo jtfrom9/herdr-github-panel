@@ -165,9 +165,9 @@ test("runTime: elapsed while running, since-end and duration once stopped", () =
   assert.deepEqual(runTime({ status: "queued", startedAt: "2026-12-12T11:59:20Z", createdAt: "2026-12-12T11:59:20Z" }, now),
     { kind: "queued", text: "40s" });
   assert.deepEqual(runTime({ status: "completed", conclusion: "success", startedAt: "2026-12-12T09:00:00Z", updatedAt: "2026-12-12T09:01:30Z" }, now),
-    { kind: "ended", text: "2h ago", took: "1m30s" });
+    { kind: "ended", text: "2h (1m30s)" });
   assert.deepEqual(runTime({ status: "completed", conclusion: "failure", startedAt: "2026-12-12T11:59:00Z", updatedAt: "2026-12-12T11:59:50Z" }, now),
-    { kind: "ended", text: "just now", took: "50s" });
+    { kind: "ended", text: "now (50s)" });
 });
 
 test("sectionSize: PRs, Issues and Actions share the height 2:6:2", () => {

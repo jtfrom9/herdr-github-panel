@@ -53,8 +53,8 @@ toggles it to the right of the focused pane in any layout.
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
     title, then its time: running, an outlined pill in the state's color with
     the live time since it started (`▶ 3m12s`); queued, `queued 40s`; stopped,
-    plain `dim` time since it ended (`2h ago`). Second line: the state word,
-    `took 1m30s` once stopped, `workflow · branch · event`, and who ran it
+    plain `dim` time since it ended and how long it took (`2h (1m30s)`).
+    Second line: the state word, `workflow · branch · event`, and who ran it
     (`muted`). ↗ at the row's right opens the run on GitHub. GitHub keeps a run
     `queued` while any job waits for a runner, so a queued run's jobs are loaded
     too, and one with a running job shows as running.

@@ -524,7 +524,7 @@ export default class GithubPanel extends View {
     const rows = activeFirst(runs.map((run) => withJobs(run, this.cur?.jobs?.get(run.databaseId)?.list)));
     return v_flex().children(rows.map((r) => {
       const s = runState(r), tone = t[RUN_TONE[s]] ?? t.muted, time = runTime(r);
-      // running: a live elapsed time in a tinted pill; queued: waiting time; stopped: since it ended
+      // running: a live elapsed time in a tinted pill; queued: waiting time; stopped: since it ended (how long it took)
       const when = time.kind === "ended"
         ? div().flex_none().text_size(10).text_color(t.dim).child(time.text)
         : div().flex_none().px(5).rounded(4).text_size(10).font_semibold().text_color(tone).border_1().border_color(tone)
@@ -542,7 +542,6 @@ export default class GithubPanel extends View {
               .child(when),
             h_flex().pl(22).gap(6).text_size(10).text_color(t.dim)
               .child(div().flex_none().text_color(tone).child(s))
-              .when(time.kind === "ended", (e) => e.child(div().flex_none().child(`took ${time.took}`)))
               .child(div().flex_1().min_w(0).truncate().child(`${r.workflowName} · ${r.headBranch} · ${r.event}`))
               .when(Boolean(r.actor), (e) => e.child(div().flex_none().max_w(120).truncate().text_color(t.muted).child(r.actor))),
           ]))
