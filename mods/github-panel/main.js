@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
@@ -219,6 +219,7 @@ export default class GithubPanel extends View {
     const args = this.argsFor(section), key = JSON.stringify(args);
     entry.keys[section] = key;
     entry.loading[section] = true; cx.notify();
+    if (section === "actions" && (force || !entry.workflows)) this.loadWorkflows(entry, this.repo.nameWithOwner, cx);
     cx.spawn(async (cx) => {
       try {
         const at = { cwd: entry.cwd, on: entry.on };
@@ -238,10 +239,20 @@ export default class GithubPanel extends View {
     });
   }
 
+  // The repo's workflows, for the filter chips; on failure the known ones stay.
+  loadWorkflows(entry, repo, cx) {
+    cx.spawn(async (cx) => {
+      try {
+        entry.workflows = fromApiWorkflows(await gh(workflowsArgs(repo), { cwd: entry.cwd, on: entry.on }));
+        cx.notify();
+      } catch {} // the next load of Actions asks again; its own error is shown
+    });
+  }
+
   // The query for a section. A search that is just an issue number asks for that issue's
   // tree (any state) plus the text search for issues mentioning it; see numberSearch.
   argsFor(section) {
-    if (section === "actions") return runsArgs(this.repo?.nameWithOwner);
+    if (section === "actions") return runsArgs(this.repo?.nameWithOwner, this.workflow);
     if (section === "prs") return prArgs(this.state.prs);
     const n = issueNumber(this.query);
     const search = issueArgs(this.query, this.state.issues);
@@ -280,6 +291,16 @@ export default class GithubPanel extends View {
     try { return JSON.parse(localStorage.getItem(`pins:${this.repo?.nameWithOwner}`) ?? "[]"); } catch { return []; }
   }
   set pins(list) { localStorage.setItem(`pins:${this.repo?.nameWithOwner}`, JSON.stringify(list)); }
+
+  // The workflow id Actions is filtered by, per repository; "" for all.
+  get workflow() { return localStorage.getItem(`workflow:${this.repo?.nameWithOwner}`) ?? ""; }
+
+  setWorkflow(id, cx) {
+    localStorage.setItem(`workflow:${this.repo?.nameWithOwner}`, id);
+    this.invalidateIfChanged("actions");
+    this.load("actions", cx, true);
+    cx.notify();
+  }
 
   toggleSection(section, cx) {
     this.open[section] = !this.open[section];
@@ -432,7 +453,22 @@ export default class GithubPanel extends View {
     return v_flex().child(search).child(chips).child(list);
   }
 
+  // "All", then a chip per workflow; also while the runs load or there are none.
   actionsBody(t) {
+    const chosen = this.workflow;
+    const chips = h_flex().mx(10).mt(6).mb(6).gap(4).flex_wrap().flex_none()
+      .children([{ id: "", name: "All" }, ...(this.cur?.workflows ?? [])].map((w) => {
+        const on = w.id === chosen;
+        return h_flex().id(`workflow-${w.id || "all"}`).h(20).px(8).items_center().rounded(10).border_1()
+          .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.canvas).text_size(11)
+          .text_color(on ? t.foreground : t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => this.setWorkflow(on ? "" : w.id, cx))
+          .child(div().max_w(160).truncate().child(w.name));
+      }));
+    return v_flex().child(chips).child(this.runsList(t));
+  }
+
+  runsList(t) {
     const runs = this.data.actions;
     if (!runs) return this.empty(this.errors.actions ?? "Loading runs…", t);
     if (!runs.length) return this.empty("No workflow runs", t);

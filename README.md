@@ -31,6 +31,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | `ctrl-shift-h` | Open the panel to the right of the focused pane; again to close it |
 | Section header | Collapse or expand Pull requests / Issues / Actions (remembered) |
 | Click a PR or issue | Show its description below it; click again to hide |
+| Workflow chips in Actions | Show only that workflow's latest 30 runs (remembered per repository); **All**, or the chosen chip again, shows every workflow |
 | Click an Actions run | Show its jobs below it, and the steps of a running or failed job, updating while it runs; click again to hide |
 | ↗ on a row | Open it in the browser (on a job: its log) |
 | Open / Closed in the PR and Issues headers | Switch between open and closed (closed PRs include merged ones; the latest 50) |

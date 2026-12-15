@@ -174,9 +174,20 @@ export function topHeight({ prsOpen, issuesOpen, prs = 0, issues = 0, pins = fal
   return h + expanded * 320;
 }
 
-// The latest 30 workflow runs through the REST API (`gh run list` has no actor field).
-export function runsArgs(repo) {
-  return ["api", `repos/${repo}/actions/runs?per_page=30`];
+// The latest 30 workflow runs, of one workflow when its id is given, through the REST API
+// (`gh run list` has no actor field).
+export function runsArgs(repo, workflow) {
+  return ["api", `repos/${repo}/actions/${workflow ? `workflows/${workflow}/` : ""}runs?per_page=30`];
+}
+
+export function workflowsArgs(repo) {
+  return ["api", `repos/${repo}/actions/workflows?per_page=100`];
+}
+
+// The active workflows by name; ids as strings, as the chosen one is stored.
+export function fromApiWorkflows(api) {
+  return (api?.workflows ?? []).filter((w) => w.state === "active")
+    .map((w) => ({ id: String(w.id), name: w.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // REST runs in the shape the panel shows; `actor` is who started this attempt

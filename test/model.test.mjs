@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -184,6 +184,17 @@ test("topHeight: room PRs and Issues need, so Actions gets the rest", () => {
 
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
   assert.deepEqual(runsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
+  // one workflow's latest 30, however far back they are
+  assert.deepEqual(runsArgs("i-eight/zoo", "308468073"), ["api", "repos/i-eight/zoo/actions/workflows/308468073/runs?per_page=30"]);
+  assert.deepEqual(runsArgs("i-eight/zoo", ""), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
+});
+
+test("workflows: the repo's active ones, by name, ids as strings", () => {
+  assert.deepEqual(workflowsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/workflows?per_page=100"]);
+  assert.deepEqual(fromApiWorkflows({ workflows: [
+    { id: 2, name: "Test", state: "active" }, { id: 3, name: "Old", state: "disabled_manually" }, { id: 1, name: "Build", state: "active" },
+  ] }), [{ id: "1", name: "Build" }, { id: "2", name: "Test" }]);
+  assert.deepEqual(fromApiWorkflows(null), []);
 });
 
 test("fromApiRuns maps REST runs to the panel's shape, with who ran them", () => {

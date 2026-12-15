@@ -34,7 +34,9 @@ toggles it to the right of the focused pane in any layout.
     that issue (title semibold) and its sub-issues below it, each level
     indented 14px with ↳, in any state; then a `dim` "Mentions #n" divider
     row with a rule, and the text-search hits not in the tree. Pages count it all.
-  - **Actions** (last 30 runs): a mark by state (● running `working`, ○ queued,
+  - **Actions**: a row of chips like the Issues ones, **All** first, then each
+    active workflow by name; the chosen one keeps only its runs, and choosing
+    it again goes back to All. Then the last 30 runs: a mark by state (● running `working`, ○ queued,
     ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
     title, then its time: running, an outlined pill in the state's color with
@@ -83,7 +85,8 @@ toggles it to the right of the focused pane in any layout.
   new search, a pinned chip or the Open | Closed switch reloads that section
   (dropping what it showed) and returns Issues to page 1. While a run is going
   the panel redraws every 2 s so its time ticks. Pinned searches are stored per
-  repository (`pins:<owner/repo>`). Loads never repeat within
+  repository (`pins:<owner/repo>`), as is the chosen workflow's id
+  (`workflow:<owner/repo>`); choosing one reloads Actions. Loads never repeat within
   10 s unless forced.
 - **Queries:**
   `gh pr list --state open --limit 200 --json number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body`
@@ -99,7 +102,10 @@ toggles it to the right of the focused pane in any layout.
   runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
   has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
   (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`
-  is when it ended;
+  is when it ended; with a workflow chosen,
+  `.../actions/workflows/<id>/runs?per_page=30`, so its runs show however old;
+  the workflows: `.../actions/workflows?per_page=100`, mapped by
+  `fromApiWorkflows`, read with the first load of Actions and each forced one;
   an open run's jobs: `gh api repos/<owner/repo>/actions/runs/<id>/jobs?per_page=100`
   (the latest attempt, steps included), mapped by `fromApiJobs`. They load
   when the run is opened, every 10 s while it is running or queued, and once
@@ -125,11 +131,11 @@ toggles it to the right of the focused pane in any layout.
   `run` (`pane.split`, `pane.close`), `props`, `closeOverlay`, `window`
   (platform); `InputState` / `Input` from gpui-base for the search box;
   `localStorage` for which sections are open, Open | Closed, the last query
-  and pinned searches;
+  and pinned searches, and the chosen workflow;
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `jobsArgs`, `fromApiJobs`, `jobTime`,
+  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
   `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
   `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
