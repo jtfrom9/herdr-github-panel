@@ -6,10 +6,11 @@
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, run, props, settings, closeOverlay, window } from "herdr";
+import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window } from "herdr";
 import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
+const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
 const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
@@ -128,6 +129,8 @@ export default class GithubPanel extends View {
     const loc = location();
     const context = JSON.stringify(loc);
     if (context !== this.context) { this.context = context; this.switchTo(loc, context, cx); }
+    // every copy follows the same terminal, so they all publish the same folder
+    if (shared(PANE_HEADER)?.folder !== loc.cwd) setShared(PANE_HEADER, { title: "GitHub", icon: `mods/${MOD}/icon.svg`, folder: loc.cwd });
     const look = agentsSettled(this.statuses, panes(), this.cur ? this.root : null);
     this.statuses = look.statuses;
     if (!this.cur) return;

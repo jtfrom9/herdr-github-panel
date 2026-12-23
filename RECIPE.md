@@ -11,6 +11,11 @@ toggles it to the right of the focused pane in any layout.
 - **Header** (34px, `chrome`, bottom `border`): `owner/repo` (semibold,
   truncated; "GitHub" before one is found), then ↻ (refresh) and × (close),
   22px icon buttons.
+- **Pane header** (drawn by the layout's pane header mod, not by this one): the
+  panel publishes `setShared("pane-header:github-panel", { title, icon, folder })`
+  ("GitHub", `icon.svg`, a one-color pull-request glyph, and the followed
+  terminal's folder) for a header mod that reads it. Herdr's own `pane` mod
+  doesn't, and shows "github-panel".
 - **Three sections**, top to bottom: Pull requests, Issues, Actions. Each has
   a 28px `chrome` header: ▾/▸, the title (12px semibold), the count in `dim`,
   "…" while loading. Clicking it collapses or expands the section. Pull
