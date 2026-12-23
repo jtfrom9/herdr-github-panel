@@ -8,13 +8,15 @@ toggles it to the right of the focused pane in any layout.
 
 ## What you see
 
-- **Header** (34px, `chrome`, bottom `border`): ↻ (refresh) and × (close) at
-  the right, 22px icon buttons. No repository name: the pane's own header
-  shows "GitHub" and the folder.
+- **No header of its own**: the title, folder, refresh and close live in the
+  layout's pane header (below).
 - **Pane header** (drawn by the layout's pane header mod, not by this one): the
-  panel publishes `setShared("pane-header:github-panel", { title, icon, folder })`
-  ("GitHub", `icon.svg`, a one-color pull-request glyph, and the followed
-  terminal's folder) for a header mod that reads it. Herdr's own `pane` mod
+  panel publishes `setShared("pane-header:github-panel", { title, icon, folder, actions })`
+  ("GitHub", `icon.svg`, a one-color pull-request glyph, the followed
+  terminal's folder, and one action: `refresh.svg` running
+  `github-panel.refresh`, which every copy takes from `nextCommand()` and
+  reloads its open sections) for a header mod that reads it; close is the
+  header mod's own. Herdr's own `pane` mod
   doesn't, and shows "github-panel".
 - **Three sections**, top to bottom: Pull requests, Issues, Actions. Each has
   a 28px header band in a fixed color, whatever the theme (`BANDS`: Pull

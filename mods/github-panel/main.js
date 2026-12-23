@@ -6,7 +6,7 @@
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window } from "herdr";
+import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand } from "herdr";
 import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
@@ -120,6 +120,13 @@ export default class GithubPanel extends View {
     });
     this.tick(cx);
     cx.timer.every(2000, (cx) => this.tick(cx));
+    // the pane header's refresh button
+    cx.spawn(async (cx) => {
+      for (;;) {
+        if (await nextCommand() === "refresh") this.refreshAll(cx);
+        cx.notify();
+      }
+    });
   }
 
   // The shown repo's sections (empty while none is shown).
@@ -138,7 +145,12 @@ export default class GithubPanel extends View {
     const context = JSON.stringify(loc);
     if (context !== this.context) { this.context = context; this.switchTo(loc, context, cx); }
     // every copy follows the same terminal, so they all publish the same folder
-    if (shared(PANE_HEADER)?.folder !== loc.cwd) setShared(PANE_HEADER, { title: "GitHub", icon: `mods/${MOD}/icon.svg`, folder: loc.cwd });
+    // and a refresh button, which sends `github-panel.refresh` back to every copy
+    const head = shared(PANE_HEADER);
+    if (head?.folder !== loc.cwd || !head?.actions) setShared(PANE_HEADER, {
+      title: "GitHub", icon: `mods/${MOD}/icon.svg`, folder: loc.cwd,
+      actions: [{ id: "refresh", icon: `mods/${MOD}/refresh.svg`, command: `${MOD}.refresh`, label: "Refresh" }],
+    });
     const look = agentsSettled(this.statuses, panes(), this.cur ? this.root : null);
     this.statuses = look.statuses;
     if (!this.cur) return;
@@ -547,12 +559,9 @@ export default class GithubPanel extends View {
   render(_cx) {
     if (this.toggle) return div();
     const t = theme();
-    const header = h_flex().h(34).px(12).gap(6).flex_none().items_center().border_b(1).border_color(t.border).bg(t.chrome)
-      .child(div().flex_1())
-      .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.refreshAll(cx), Boolean(this.repo)))
-      .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); }));
+    // no header of its own: the pane header shows the title, folder, refresh and close
     const root = v_flex().id("github-panel").size_full().min_h(0).overflow_hidden().bg(t.background)
-      .text_color(t.foreground).text_size(13).child(header);
+      .text_color(t.foreground).text_size(13);
     if (!this.cur) return root.child(this.empty(this.error ?? "Looking for the repository…", t));
 
     const issues = this.data.issues, pages = pageCount(issues?.length ?? 0);
