@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, topHeight, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -170,16 +170,22 @@ test("runTime: elapsed while running, since-end and duration once stopped", () =
     { kind: "ended", text: "just now", took: "50s" });
 });
 
-test("topHeight: room PRs and Issues need, so Actions gets the rest", () => {
-  // both closed: two section headers
-  assert.equal(topHeight({ prsOpen: false, issuesOpen: false }), 56);
-  // open, empty: headers, one message line each, the search row
-  assert.equal(topHeight({ prsOpen: true, issuesOpen: true, prs: 0, issues: 0, pins: false, expanded: 0 }), 56 + 34 + 40 + 34);
-  // rows, a pin chip row and an open description
-  assert.equal(topHeight({ prsOpen: true, issuesOpen: true, prs: 3, issues: 10, pins: true, expanded: 1 }),
-    56 + 3 * 56 + 40 + 28 + 10 * 56 + 320);
-  // closed sections ignore their rows
-  assert.equal(topHeight({ prsOpen: false, issuesOpen: true, prs: 50, issues: 2, pins: false, expanded: 0 }), 56 + 40 + 2 * 56);
+test("sectionSize: PRs, Issues and Actions share the height 2:6:2", () => {
+  assert.deepEqual(["prs", "issues", "actions"].map((x) => sectionSize(x, 1000).grow), [2, 6, 2]);
+});
+
+test("sectionSize: at its least height without content, up to the content's height with it", () => {
+  for (const x of ["prs", "issues", "actions"]) {
+    const { min } = sectionSize(x, 0);
+    assert.ok(min > 28); // more than the header
+    assert.equal(sectionSize(x, undefined).max, min); // not measured yet
+    assert.equal(sectionSize(x, 10).max, min);
+    // the header, then the content (rounded up, so it never scrolls by a fraction)
+    assert.deepEqual(sectionSize(x, 500.2), { ...sectionSize(x, 0), max: 28 + 501 });
+  }
+  // an empty PR list takes the least room
+  assert.ok(sectionSize("prs", 0).min < sectionSize("actions", 0).min);
+  assert.ok(sectionSize("actions", 0).min < sectionSize("issues", 0).min);
 });
 
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {

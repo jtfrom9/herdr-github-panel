@@ -164,14 +164,15 @@ export function runTime(run, now = Date.now()) {
   return { kind: "ended", text: since === "now" ? "just now" : `${since} ago`, took: span(end - start) };
 }
 
-// Upper bound on the height the PR and Issues sections need: section headers 28, a row 56
-// (a little over two lines), an empty message 34, the search row 40, pin chips 28, an open
-// description 320. Over-estimating only gives Actions less room; the sections still scroll.
-export function topHeight({ prsOpen, issuesOpen, prs = 0, issues = 0, pins = false, expanded = 0 }) {
-  let h = 2 * 28;
-  if (prsOpen) h += prs ? prs * 56 : 34;
-  if (issuesOpen) h += 40 + (pins ? 28 : 0) + (issues ? issues * 56 : 34);
-  return h + expanded * 320;
+// How an open section is sized: its share of the panel's height (2:6:2), at least the height it
+// takes when empty (header, any search and chip rows, a message), at most what its content needs.
+// contentHeight is the measured height below the header. Room a section leaves goes to the others.
+const SECTION_HEADER = 28;
+const SECTION_SHARE = { prs: 2, issues: 6, actions: 2 };
+const SECTION_MIN = { prs: 64, issues: 132, actions: 96 };
+export function sectionSize(section, contentHeight = 0) {
+  const min = SECTION_MIN[section];
+  return { grow: SECTION_SHARE[section], min, max: Math.max(min, SECTION_HEADER + Math.ceil(contentHeight)) };
 }
 
 // The latest 30 workflow runs, of one workflow when its id is given, through the REST API

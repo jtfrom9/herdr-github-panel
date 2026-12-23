@@ -58,10 +58,12 @@ toggles it to the right of the focused pane in any layout.
   steps below it (10px, indented 28px): mark, name, time; the running or
   failed step in `foreground`, the rest `dim`. "Loading jobs…", "No jobs" or
   the `gh` error otherwise.
-- **Sizes**: Pull requests and Issues get up to the height they need
-  (`topHeight`: headers 28, rows 56, search 40, pin chips 28, an open
-  description 320) and scroll past it; an open Actions takes all the rest (at
-  least 140px) and scrolls on its own.
+- **Sizes**: open sections share the height 2:6:2 (Pull requests : Issues :
+  Actions), each with its own scroll area. A section is never shorter than when
+  empty (64 / 132 / 96px, header included) and never taller than its content,
+  measured with `on_size_change` (`sectionSize`); the room it leaves goes to the
+  others in the same proportion. Room nobody needs stays blank at the bottom.
+  Heights can't be dragged.
 - **Messages** in `dim` 12px: "Looking for the repository…",
   "Not a GitHub repository: <folder>" with gh's first error line, "Loading …",
   "No open pull requests" / "No issues match" / "No workflow runs", or the
@@ -137,7 +139,7 @@ toggles it to the right of the focused pane in any layout.
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
   `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
   `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
-  `topHeight`, `normPath`, `isUnder`, `agentsSettled`,
+  `sectionSize`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
 
