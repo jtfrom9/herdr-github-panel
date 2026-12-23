@@ -188,6 +188,11 @@ test("sectionSize: at its least height without content, up to the content's heig
   assert.ok(sectionSize("actions", 0).min < sectionSize("issues", 0).min);
 });
 
+test("sectionSize: the measured height is in window px, so the app's zoom is divided out", () => {
+  // three 52px rows at zoom 1.5 measure 234
+  assert.equal(sectionSize("prs", 234, 1.5).max, 28 + 156);
+});
+
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
   assert.deepEqual(runsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
   // one workflow's latest 30, however far back they are

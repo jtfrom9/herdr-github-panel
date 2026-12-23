@@ -166,13 +166,13 @@ export function runTime(run, now = Date.now()) {
 
 // How an open section is sized: its share of the panel's height (2:6:2), at least the height it
 // takes when empty (header, any search and chip rows, a message), at most what its content needs.
-// contentHeight is the measured height below the header. Room a section leaves goes to the others.
+// contentHeight is the measured height below the header, in window px (zoomed). Room a section leaves goes to the others.
 const SECTION_HEADER = 28;
 const SECTION_SHARE = { prs: 2, issues: 6, actions: 2 };
 const SECTION_MIN = { prs: 64, issues: 132, actions: 96 };
-export function sectionSize(section, contentHeight = 0) {
+export function sectionSize(section, contentHeight = 0, zoom = 1) {
   const min = SECTION_MIN[section];
-  return { grow: SECTION_SHARE[section], min, max: Math.max(min, SECTION_HEADER + Math.ceil(contentHeight)) };
+  return { grow: SECTION_SHARE[section], min, max: Math.max(min, SECTION_HEADER + Math.ceil(contentHeight / zoom)) };
 }
 
 // The latest 30 workflow runs, of one workflow when its id is given, through the REST API

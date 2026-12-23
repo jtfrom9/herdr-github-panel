@@ -61,7 +61,7 @@ toggles it to the right of the focused pane in any layout.
 - **Sizes**: open sections share the height 2:6:2 (Pull requests : Issues :
   Actions), each with its own scroll area. A section is never shorter than when
   empty (64 / 132 / 96px, header included) and never taller than its content,
-  measured with `on_size_change` (`sectionSize`); the room it leaves goes to the
+  measured with `on_size_change` and divided by the zoom (`sectionSize`); the room it leaves goes to the
   others in the same proportion. Room nobody needs stays blank at the bottom.
   Heights can't be dragged.
 - **Messages** in `dim` 12px: "Looking for the repository…",

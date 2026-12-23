@@ -6,7 +6,7 @@
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, run, props, closeOverlay, window } from "herdr";
+import { spaces, panes, focused, exec, theme, run, props, settings, closeOverlay, window } from "herdr";
 import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
@@ -93,7 +93,7 @@ export default class GithubPanel extends View {
     let open = {};
     try { open = JSON.parse(localStorage.getItem("open") ?? "{}"); } catch {}
     this.open = { prs: open.prs ?? true, issues: open.issues ?? true, actions: open.actions ?? true };
-    this.contentH = {}; // each section's content height as last laid out
+    this.contentH = {}; // each section's content height as last laid out, in window px
     this.expanded = new Set(); // "pr-12", "issue-34": rows showing their description
     this.runsOpen = new Set(); // workflow run ids showing their jobs
     this.folders = new Map();  // folder|machine -> { repo, root } or { error, at }
@@ -569,7 +569,7 @@ export default class GithubPanel extends View {
     for (const s of SECTIONS) {
       const [head, content] = parts[s];
       if (!this.open[s]) { body.child(v_flex().flex_none().child(head)); continue; }
-      const { grow, min, max } = sectionSize(s, this.contentH[s]);
+      const { grow, min, max } = sectionSize(s, this.contentH[s], settings().zoom);
       body.child(v_flex().flex_grow(grow).flex_shrink(1).flex_basis(0).min_h(min).max_h(max).overflow_hidden()
         .child(head).child(scroller(s, content())));
     }
