@@ -13,6 +13,14 @@ const MOD = "github-panel";
 const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
+// Section header bands: fixed colors, so they stand out under any theme or layout.
+const BANDS = {
+  prs: { open: "#6e40c9", closed: "#43277a", hover: "#7d52d6" },
+  issues: { open: "#1a7f37", closed: "#124d24", hover: "#218c41" },
+  actions: { open: "#0969da", closed: "#0a3f80", hover: "#1f78e0" },
+};
+// Theme color names as used by the controls drawn on a band.
+const ON_BAND = { foreground: "#ffffff", muted: "#ffffffe6", dim: "#ffffffbf", raised: "#ffffff33", selected: "#ffffff4d", canvas: "#00000040", border: "#ffffff59" };
 const FAST_MS = 10000; // Actions while a run is going; also the least gap between loads
 const SLOW_MS = 60000;
 const TREE_DEPTH = 4;    // sub-issue levels followed under a searched issue
@@ -338,7 +346,7 @@ export default class GithubPanel extends View {
       .children(["open", "closed"].map((st) => {
         const on = this.state[section] === st;
         return div().id(`${section}-${st}`).px(6).h(18).flex().items_center().text_size(10).cursor_pointer()
-          .bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.dim).when(on, (e) => e.font_semibold())
+          .bg(on ? t.selected : t.canvas).text_color(on ? t.foreground : t.dim).when(on, (e) => e.font_semibold())
           .hover((s) => s.text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { cx.stop_propagation(); this.setState(section, st, cx); })
@@ -348,16 +356,18 @@ export default class GithubPanel extends View {
 
   empty(text, t) { return div().px(14).py(8).text_size(12).text_color(t.dim).child(text); }
 
-  // A section's header: chevron, title, count, then any controls (paging).
-  sectionHeader(section, count, t, controls = []) {
-    const on = this.open[section];
-    return h_flex().id(`sec-${section}`).h(28).px(8).gap(6).flex_none().items_center().bg(t.chrome)
-      .border_b(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+  // A section's header: a band in the section's own color, darker while closed: chevron,
+  // title, count, then any controls (paging; draw them with ON_BAND).
+  sectionHeader(section, count, controls = []) {
+    const on = this.open[section], band = BANDS[section], b = ON_BAND;
+    return h_flex().id(`sec-${section}`).h(28).px(8).gap(6).flex_none().items_center().bg(on ? band.open : band.closed)
+      .text_color(b.foreground).cursor_pointer().hover((s) => s.bg(band.hover))
       .on_click((_e, cx) => this.toggleSection(section, cx))
-      .child(div().w(12).text_size(10).text_color(t.muted).child(on ? "▾" : "▸"))
-      .child(div().text_size(12).font_semibold().child(TITLES[section]))
-      .child(div().flex_1().text_size(11).text_color(t.dim).child(count == null ? "" : String(count)))
-      .when(Boolean(this.loading[section]), (e) => e.child(div().text_size(11).text_color(t.dim).child("…")))
+      .child(div().w(12).flex_none().text_size(12).child(on ? "▾" : "▸"))
+      .child(div().text_size(13).font_semibold().child(TITLES[section]))
+      .when(count != null, (e) => e.child(div().flex_none().px(6).rounded(8).bg(b.canvas).text_size(10).font_semibold().child(String(count))))
+      .child(div().flex_1())
+      .when(Boolean(this.loading[section]), (e) => e.child(div().text_size(11).child("…")))
       .children(on ? controls : []);
   }
 
@@ -538,7 +548,7 @@ export default class GithubPanel extends View {
     if (this.toggle) return div();
     const t = theme();
     const header = h_flex().h(34).px(12).gap(6).flex_none().items_center().border_b(1).border_color(t.border).bg(t.chrome)
-      .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.repo?.nameWithOwner ?? "GitHub"))
+      .child(div().flex_1())
       .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.refreshAll(cx), Boolean(this.repo)))
       .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); }));
     const root = v_flex().id("github-panel").size_full().min_h(0).overflow_hidden().bg(t.background)
@@ -547,9 +557,9 @@ export default class GithubPanel extends View {
 
     const issues = this.data.issues, pages = pageCount(issues?.length ?? 0);
     const paging = issues?.length > 0 ? [
-      this.iconBtn("issues-prev", "◀", t, (cx) => { this.page--; cx.notify(); }, this.page > 0),
-      div().text_size(11).text_color(t.muted).child(`${this.page + 1}/${pages}`),
-      this.iconBtn("issues-next", "▶", t, (cx) => { this.page++; cx.notify(); }, this.page < pages - 1),
+      this.iconBtn("issues-prev", "◀", ON_BAND, (cx) => { this.page--; cx.notify(); }, this.page > 0),
+      div().text_size(11).text_color(ON_BAND.foreground).child(`${this.page + 1}/${pages}`),
+      this.iconBtn("issues-next", "▶", ON_BAND, (cx) => { this.page++; cx.notify(); }, this.page < pages - 1),
     ] : [];
     // Open sections share the height 2:6:2, each between its least height and its content's
     // (sectionSize). overflow_y_scroll() wraps its element, so flex sizing is set on a plain
@@ -564,9 +574,9 @@ export default class GithubPanel extends View {
           })))
       .child(Scrollbar.vertical(`gh-${s}`).absolute().inset_0());
     const parts = {
-      prs: [this.sectionHeader("prs", this.data.prs?.length, t, [this.stateSwitch("prs", t)]), () => this.prsBody(t)],
-      issues: [this.sectionHeader("issues", issues?.length, t, [...paging, this.stateSwitch("issues", t)]), () => this.issuesBody(t)],
-      actions: [this.sectionHeader("actions", this.data.actions?.length, t), () => this.actionsBody(t)],
+      prs: [this.sectionHeader("prs", this.data.prs?.length, [this.stateSwitch("prs", ON_BAND)]), () => this.prsBody(t)],
+      issues: [this.sectionHeader("issues", issues?.length, [...paging, this.stateSwitch("issues", ON_BAND)]), () => this.issuesBody(t)],
+      actions: [this.sectionHeader("actions", this.data.actions?.length), () => this.actionsBody(t)],
     };
     const body = v_flex().flex_1().min_h(0).overflow_hidden();
     for (const s of SECTIONS) {

@@ -8,19 +8,21 @@ toggles it to the right of the focused pane in any layout.
 
 ## What you see
 
-- **Header** (34px, `chrome`, bottom `border`): `owner/repo` (semibold,
-  truncated; "GitHub" before one is found), then ↻ (refresh) and × (close),
-  22px icon buttons.
+- **Header** (34px, `chrome`, bottom `border`): ↻ (refresh) and × (close) at
+  the right, 22px icon buttons. No repository name: the pane's own header
+  shows "GitHub" and the folder.
 - **Pane header** (drawn by the layout's pane header mod, not by this one): the
   panel publishes `setShared("pane-header:github-panel", { title, icon, folder })`
   ("GitHub", `icon.svg`, a one-color pull-request glyph, and the followed
   terminal's folder) for a header mod that reads it. Herdr's own `pane` mod
   doesn't, and shows "github-panel".
 - **Three sections**, top to bottom: Pull requests, Issues, Actions. Each has
-  a 28px `chrome` header: ▾/▸, the title (12px semibold), the count in `dim`,
-  "…" while loading. Clicking it collapses or expands the section. Pull
+  a 28px header band in a fixed color, whatever the theme (`BANDS`: Pull
+  requests `#6e40c9`, Issues `#1a7f37`, Actions `#0969da`, darker while closed),
+  with white text and controls (`ON_BAND`): ▾/▸, the title (13px semibold), the
+  count in a dark pill, "…" while loading. Clicking it collapses or expands the section. Pull
   requests and Issues headers end with an Open | Closed switch (10px; the
-  chosen one `raised` and semibold), remembered.
+  chosen one lighter and semibold), remembered.
   - **Pull requests** (all open, up to 200; or the latest 50 closed, merged
     included): for open ones the checks rollup mark (✓ `ansi2` / ✕ `ansi1` /
     ● pending `working` / · none), else ⇡ merged (`ansi5`) or ✕ closed
