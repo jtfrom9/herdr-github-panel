@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -191,6 +191,22 @@ test("sectionSize: at its least height without content, up to the content's heig
 test("sectionSize: the measured height is in window px, so the app's zoom is divided out", () => {
   // three 52px rows at zoom 1.5 measure 234
   assert.equal(sectionSize("prs", 234, 1.5).max, 28 + 156);
+});
+
+test("headerMod: the mod drawing pane headers in a layout", () => {
+  const tabs = (pane) => ({ type: "block", content: { tab: "active", pane } });
+  const header = (mod) => tabs({ header: { content: { mod }, height: 30 } });
+  assert.equal(headerMod(header("pane")), "pane");
+  // nested, past blocks of other kinds
+  assert.equal(headerMod({ type: "row", children: [{ type: "block", content: { mod: "spaces" } }, { type: "column", children: [header("my-pane")] }] }), "my-pane");
+  // a stack shows its active child, else its first visible one
+  const stack = (active) => ({ type: "stack", active, children: [{ ...header("a"), id: "a", hidden: true }, { ...header("b"), id: "b" }, { ...header("c"), id: "c" }] });
+  assert.equal(headerMod(stack("c")), "c");
+  assert.equal(headerMod(stack("a")), "b");
+  // hidden, headerless or missing
+  assert.equal(headerMod({ ...header("pane"), hidden: true }), null);
+  assert.equal(headerMod(tabs({})), null);
+  assert.equal(headerMod(null), null);
 });
 
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {

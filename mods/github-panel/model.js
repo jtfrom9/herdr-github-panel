@@ -175,6 +175,19 @@ export function sectionSize(section, contentHeight = 0, zoom = 1) {
   return { grow: SECTION_SHARE[section], min, max: Math.max(min, SECTION_HEADER + Math.ceil(contentHeight / zoom)) };
 }
 
+// The mod that draws pane headers in a layout (its first visible tab block's), or null.
+export function headerMod(node) {
+  if (!node || node.hidden) return null;
+  if (node.content?.tab) return node.content.pane?.header?.content?.mod ?? null;
+  let children = (node.children ?? []).filter((c) => !c.hidden);
+  if (node.type === "stack") children = [children.find((c) => c.id === node.active) ?? children[0]];
+  for (const c of children) {
+    const mod = headerMod(c);
+    if (mod) return mod;
+  }
+  return null;
+}
+
 // The latest 30 workflow runs, of one workflow when its id is given, through the REST API
 // (`gh run list` has no actor field).
 export function runsArgs(repo, workflow) {

@@ -39,7 +39,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | Issue label | Searches for that label's issues (`label:"refactor"`) |
 | 📌 next to the search box | Pin the typed search for this repository; click a pinned chip to run it, × to unpin; the first chip, **All**, is always there and clears the search |
 | ◀ ▶ in the Issues header | Page through issues, 10 at a time |
-| ↻ / × | Refresh every open section now / close the panel |
+| ↻ / × | Refresh every open section now / close the panel (in the panel's header, or in the pane header if its mod shows them) |
 
 All open pull requests are listed. A running workflow shows a live `▶ 3m12s`
 since it started (queued ones `queued 40s`); a stopped one shows how long ago

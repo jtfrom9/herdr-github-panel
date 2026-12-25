@@ -6,11 +6,12 @@
 //                 then closes itself. Invisible.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
+import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand, layout } from "herdr";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
 const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
+const PANE_HEADER_READERS = "pane-header:readers"; // shared: header mods that show it, by name
 const SECTIONS = ["prs", "issues", "actions"]; // top to bottom
 const TITLES = { prs: "Pull requests", issues: "Issues", actions: "Actions" };
 // Section header bands: fixed colors, so they stand out under any theme or layout.
@@ -352,6 +353,14 @@ export default class GithubPanel extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); if (enabled) fn(cx); }).child(label);
   }
 
+  // The panel's own header, for layouts whose pane header doesn't show its buttons.
+  header(t) {
+    return h_flex().h(34).px(12).gap(6).flex_none().items_center().border_b(1).border_color(t.border).bg(t.chrome)
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.repo?.nameWithOwner ?? "GitHub"))
+      .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.refreshAll(cx), Boolean(this.repo)))
+      .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); }));
+  }
+
   // Open | Closed, in a PR or Issues header.
   stateSwitch(section, t) {
     return h_flex().flex_none().rounded(4).border_1().border_color(t.border).overflow_hidden()
@@ -559,9 +568,11 @@ export default class GithubPanel extends View {
   render(_cx) {
     if (this.toggle) return div();
     const t = theme();
-    // no header of its own: the pane header shows the title, folder, refresh and close
     const root = v_flex().id("github-panel").size_full().min_h(0).overflow_hidden().bg(t.background)
       .text_color(t.foreground).text_size(13);
+    // the pane header has refresh and close if its mod reads PANE_HEADER; else draw them here
+    const readers = shared(PANE_HEADER_READERS);
+    if (!Array.isArray(readers) || !readers.includes(headerMod(layout()))) root.child(this.header(t));
     if (!this.cur) return root.child(this.empty(this.error ?? "Looking for the repository…", t));
 
     const issues = this.data.issues, pages = pageCount(issues?.length ?? 0);

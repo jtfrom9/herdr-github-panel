@@ -8,16 +8,19 @@ toggles it to the right of the focused pane in any layout.
 
 ## What you see
 
-- **No header of its own**: the title, folder, refresh and close live in the
-  layout's pane header (below).
+- **Header** (34px, `chrome`, bottom `border`): `owner/repo` (semibold,
+  truncated; "GitHub" before one is found), then ↻ (refresh) and × (close),
+  22px icon buttons. Left out when the layout's pane header shows them (below).
 - **Pane header** (drawn by the layout's pane header mod, not by this one): the
   panel publishes `setShared("pane-header:github-panel", { title, icon, folder, actions })`
   ("GitHub", `icon.svg`, a one-color pull-request glyph, the followed
   terminal's folder, and one action: `refresh.svg` running
   `github-panel.refresh`, which every copy takes from `nextCommand()` and
   reloads its open sections) for a header mod that reads it; close is the
-  header mod's own. Herdr's own `pane` mod
-  doesn't, and shows "github-panel".
+  header mod's own. Such a mod adds its name to the shared list
+  `pane-header:readers`; the panel drops its own header when the layout's
+  header mod (`headerMod`) is on it. Herdr's own `pane` mod isn't, and shows
+  "github-panel".
 - **Three sections**, top to bottom: Pull requests, Issues, Actions. Each has
   a 28px header band in a fixed color, whatever the theme (`BANDS`: Pull
   requests `#6e40c9`, Issues `#1a7f37`, Actions `#0969da`, darker while closed),
@@ -148,7 +151,7 @@ toggles it to the right of the focused pane in any layout.
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
   `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
   `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
-  `sectionSize`, `normPath`, `isUnder`, `agentsSettled`,
+  `sectionSize`, `headerMod`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.
 - **Keys** (`keys.json`): `global.ctrl-shift-h` → `mod.open:github-panel`.
 
