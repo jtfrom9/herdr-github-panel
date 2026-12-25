@@ -25,7 +25,7 @@ toggles it to the right of the focused pane in any layout.
   a 28px header band in a fixed color, whatever the theme (`BANDS`: Pull
   requests `#6e40c9`, Issues `#1a7f37`, Actions `#0969da`, darker while closed),
   with white text and controls (`ON_BAND`): ▾/▸, the title (13px semibold), the
-  count in a dark pill, "…" while loading. Clicking it collapses or expands the section. Pull
+  count in a dark pill (not for Actions), "…" while loading. While runs are going, the Actions band (open or closed) shows each of them in a dark pill, running ones then queued ones, newest first: its mark, title (shortened to fit) and live time (`queued 40s` while queued) (`activeSummary`). Clicking it collapses or expands the section. Pull
   requests and Issues headers end with an Open | Closed switch (10px; the
   chosen one lighter and semibold), remembered.
   - **Pull requests** (all open, up to 200; or the latest 50 closed, merged
@@ -91,7 +91,7 @@ toggles it to the right of the focused pane in any layout.
 - **Cache:** each repository's sections, issue page and search are kept while
   the panel lives; switching to a repo shows its cache at once. A load still
   running when the panel moves on lands in its own repo's cache.
-- **Refresh:** checked every 2 s, for open sections only: a section reloads
+- **Refresh:** checked every 2 s, for open sections and always for Actions (its band shows the live run): a section reloads
   when it is older than 10 s (Actions while a run is running or queued) or
   60 s. When an agent pane (`status` not null) inside the repository's root
   goes from `working` to anything else, every open section reloads at once.
@@ -149,7 +149,7 @@ toggles it to the right of the focused pane in any layout.
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
+  `unpinned`, `span`, `runTime`, `activeSummary`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
   `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
   `sectionSize`, `headerMod`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.

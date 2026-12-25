@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, activeSummary, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -209,6 +209,19 @@ test("headerMod: the mod drawing pane headers in a layout", () => {
   assert.equal(headerMod(null), null);
 });
 
+test("activeSummary: every running then queued run, newest first, with its time", () => {
+  const now = Date.parse("2026-12-23T10:05:00Z");
+  const run = (displayTitle, status, startedAt) => ({ displayTitle, status, conclusion: "", startedAt, createdAt: startedAt });
+  const done = { displayTitle: "old", status: "completed", conclusion: "success", startedAt: "2026-12-23T09:00:00Z", updatedAt: "2026-12-23T09:01:00Z" };
+  assert.deepEqual(activeSummary([done], now), []);
+  assert.deepEqual(activeSummary([], now), []);
+  // runs come newest first; running ones before queued ones
+  assert.deepEqual(activeSummary([run("q", "queued", "2026-12-23T10:04:30Z"), run("a", "in_progress", "2026-12-23T10:02:00Z"), done, run("b", "in_progress", "2026-12-23T10:00:00Z")], now), [
+    { state: "running", title: "a", time: "3m00s" },
+    { state: "running", title: "b", time: "5m00s" },
+    { state: "queued", title: "q", time: "30s" },
+  ]);
+});
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
   assert.deepEqual(runsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
   // one workflow's latest 30, however far back they are

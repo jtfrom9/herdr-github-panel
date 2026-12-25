@@ -188,6 +188,13 @@ export function headerMod(node) {
   return null;
 }
 
+// What the Actions header shows while runs are going: every running run, then every queued
+// one, each newest first, with its time. Empty when none.
+export function activeSummary(runs, now = Date.now()) {
+  const of = (state) => runs.filter((r) => runState(r) === state)
+    .map((r) => ({ state, title: r.displayTitle, time: runTime(r, now).text }));
+  return [...of("running"), ...of("queued")];
+}
 // The latest 30 workflow runs, of one workflow when its id is given, through the REST API
 // (`gh run list` has no actor field).
 export function runsArgs(repo, workflow) {

@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand, layout } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, activeSummary, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
 const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
@@ -155,14 +155,14 @@ export default class GithubPanel extends View {
     const look = agentsSettled(this.statuses, panes(), this.cur ? this.root : null);
     this.statuses = look.statuses;
     if (!this.cur) return;
-    if (this.open.actions && anyActive(this.data.actions ?? [])) cx.notify(); // running times tick
+    if (anyActive(this.data.actions ?? [])) cx.notify(); // running times tick, in the list and the band
     if (look.settled) { this.refreshAll(cx); return; }
     for (const s of SECTIONS) {
-      if (!this.open[s]) continue;
+      if (!this.open[s] && s !== "actions") continue; // Actions' band shows its live run even closed
       const every = s === "actions" && anyActive(this.data.actions ?? []) ? FAST_MS : SLOW_MS;
       if (isStale(this.cur.fetchedAt[s], every)) this.load(s, cx, false);
     }
-    if (this.open.actions) this.loadJobs(cx);
+    this.loadJobs(cx);
   }
 
   // Load the jobs of the open runs, and of queued ones (see withJobs), that are due (see
@@ -379,7 +379,7 @@ export default class GithubPanel extends View {
 
   // A section's header: a band in the section's own color, darker while closed: chevron,
   // title, count, then any controls (paging; draw them with ON_BAND).
-  sectionHeader(section, count, controls = []) {
+  sectionHeader(section, count, controls = [], status = null) {
     const on = this.open[section], band = BANDS[section], b = ON_BAND;
     return h_flex().id(`sec-${section}`).h(28).px(8).gap(6).flex_none().items_center().bg(on ? band.open : band.closed)
       .text_color(b.foreground).cursor_pointer().hover((s) => s.bg(band.hover))
@@ -387,11 +387,24 @@ export default class GithubPanel extends View {
       .child(div().w(12).flex_none().text_size(12).child(on ? "▾" : "▸"))
       .child(div().text_size(13).font_semibold().child(TITLES[section]))
       .when(count != null, (e) => e.child(div().flex_none().px(6).rounded(8).bg(b.canvas).text_size(10).font_semibold().child(String(count))))
-      .child(div().flex_1())
+      .child(h_flex().flex_1().min_w(0).items_center().when(Boolean(status), (e) => e.child(status)))
       .when(Boolean(this.loading[section]), (e) => e.child(div().text_size(11).child("…")))
       .children(on ? controls : []);
   }
 
+  // The Actions band's live runs: one pill per running then queued run, its mark, title and
+  // time; the titles shorten to fit. Nothing while no run is going.
+  activeBadge() {
+    const runs = (this.data.actions ?? []).map((run) => withJobs(run, this.cur?.jobs?.get(run.databaseId)?.list));
+    const active = activeSummary(runs);
+    if (!active.length) return null;
+    const b = ON_BAND;
+    return h_flex().min_w(0).gap(4).items_center().children(active.map((a) =>
+      h_flex().min_w(0).h(18).px(6).gap(5).items_center().rounded(9).bg(b.canvas).text_size(10.5)
+        .child(div().flex_none().child(RUN_MARK[a.state]))
+        .child(div().min_w(0).truncate().child(a.title))
+        .child(div().flex_none().text_color(b.muted).child(a.state === "queued" ? `queued ${a.time}` : a.time))));
+  }
   // A PR or issue row: click shows its description below; ↗ opens it in the browser.
   itemRow(key, item, t, lines) {
     const shown = this.expanded.has(key);
@@ -596,7 +609,7 @@ export default class GithubPanel extends View {
     const parts = {
       prs: [this.sectionHeader("prs", this.data.prs?.length, [this.stateSwitch("prs", ON_BAND)]), () => this.prsBody(t)],
       issues: [this.sectionHeader("issues", issues?.length, [...paging, this.stateSwitch("issues", ON_BAND)]), () => this.issuesBody(t)],
-      actions: [this.sectionHeader("actions", this.data.actions?.length), () => this.actionsBody(t)],
+      actions: [this.sectionHeader("actions", null, [], this.activeBadge()), () => this.actionsBody(t)],
     };
     const body = v_flex().flex_1().min_h(0).overflow_hidden();
     for (const s of SECTIONS) {
