@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, activeSummary, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
+const { runState, checksState, ago, issueArgs, prArgs, anyActive, pageCount, pageOf, cleanBody, ISSUES_PER_PAGE, normPath, isUnder, agentsSettled, isStale, pinned, unpinned, prMark, span, runTime, activeSummary, activeFirst, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } =
   await import(new URL("../mods/github-panel/model.js", import.meta.url).href);
 
 test("runState maps gh run status and conclusion", () => {
@@ -222,6 +222,17 @@ test("activeSummary: every running then queued run, newest first, with its time"
     { state: "queued", title: "q", time: "30s" },
   ]);
 });
+test("activeFirst: running and queued runs move to the top, each group keeping its order", () => {
+  const r = (id, status, conclusion = "") => ({ databaseId: id, status, conclusion });
+  const runs = [r(1, "completed", "success"), r(2, "in_progress"), r(3, "completed", "failure"), r(4, "queued"), r(5, "in_progress")];
+  assert.deepEqual(activeFirst(runs).map((x) => x.databaseId), [2, 4, 5, 1, 3]);
+  // nothing going: unchanged; the input is not reordered in place
+  const idle = [r(1, "completed", "success"), r(2, "completed", "cancelled")];
+  assert.deepEqual(activeFirst(idle), idle);
+  activeFirst(runs);
+  assert.deepEqual(runs.map((x) => x.databaseId), [1, 2, 3, 4, 5]);
+});
+
 test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
   assert.deepEqual(runsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
   // one workflow's latest 30, however far back they are

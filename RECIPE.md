@@ -48,7 +48,7 @@ toggles it to the right of the focused pane in any layout.
     row with a rule, and the text-search hits not in the tree. Pages count it all.
   - **Actions**: a row of chips like the Issues ones, **All** first, then each
     active workflow by name; the chosen one keeps only its runs, and choosing
-    it again goes back to All. Then the last 30 runs: a mark by state (● running `working`, ○ queued,
+    it again goes back to All. Then the last 30 runs, the running and queued ones first (`activeFirst`; a queued run with a running job counts), each group newest first: a mark by state (● running `working`, ○ queued,
     ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
     title, then its time: running, an outlined pill in the state's color with
@@ -149,7 +149,7 @@ toggles it to the right of the focused pane in any layout.
   `TextView.markdown` for descriptions.
 - **`model.js`**: `runState`, `anyActive`, `checksState`, `ago`, `issueArgs`,
   `prArgs`, `prMark`, `pageCount`, `pageOf`, `cleanBody`, `pinned`,
-  `unpinned`, `span`, `runTime`, `activeSummary`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
+  `unpinned`, `span`, `runTime`, `activeSummary`, `activeFirst`, `runsArgs`, `fromApiRuns`, `workflowsArgs`, `fromApiWorkflows`, `jobsArgs`, `fromApiJobs`, `jobTime`,
   `stepsShown`, `stepProgress`, `jobsDue`, `strandedPanes`, `issueNumber`, `fromApiIssue`, `treeRows`,
   `sectionSize`, `headerMod`, `normPath`, `isUnder`, `agentsSettled`,
   `isStale`; no Herdr imports.

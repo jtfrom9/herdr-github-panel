@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand, layout } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, activeSummary, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, activeSummary, activeFirst, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
 const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
@@ -520,8 +520,9 @@ export default class GithubPanel extends View {
     const runs = this.data.actions;
     if (!runs) return this.empty(this.errors.actions ?? "Loading runs…", t);
     if (!runs.length) return this.empty("No workflow runs", t);
-    return v_flex().children(runs.map((run) => {
-      const r = withJobs(run, this.cur?.jobs?.get(run.databaseId)?.list);
+    // what is going first (a queued run with a running job counts as running, see withJobs)
+    const rows = activeFirst(runs.map((run) => withJobs(run, this.cur?.jobs?.get(run.databaseId)?.list)));
+    return v_flex().children(rows.map((r) => {
       const s = runState(r), tone = t[RUN_TONE[s]] ?? t.muted, time = runTime(r);
       // running: a live elapsed time in a tinted pill; queued: waiting time; stopped: since it ended
       const when = time.kind === "ended"

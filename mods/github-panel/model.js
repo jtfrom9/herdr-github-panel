@@ -195,6 +195,12 @@ export function activeSummary(runs, now = Date.now()) {
     .map((r) => ({ state, title: r.displayTitle, time: runTime(r, now).text }));
   return [...of("running"), ...of("queued")];
 }
+// Runs with the running and queued ones first, each group in its own order (newest first).
+export function activeFirst(runs) {
+  const going = (r) => ["running", "queued"].includes(runState(r));
+  return [...runs.filter(going), ...runs.filter((r) => !going(r))];
+}
+
 // The latest 30 workflow runs, of one workflow when its id is given, through the REST API
 // (`gh run list` has no actor field).
 export function runsArgs(repo, workflow) {
