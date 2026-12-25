@@ -55,6 +55,7 @@ export function ago(iso, now = Date.now()) {
 export const ISSUE_FIELDS = "number,title,state,author,labels,updatedAt,url,body";
 export const PR_FIELDS = "number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body";
 export const ISSUES_PER_PAGE = 10;
+export const RUNS_PER_PAGE = 30;
 
 // `gh issue list` arguments for a search box query and the shown state ("open" or
 // "closed"), up to 100 (paged in the panel); a query that names a state (is:closed,
@@ -94,8 +95,8 @@ export function unpinned(pins, query) {
   return pins.filter((p) => p !== query);
 }
 
-export function pageCount(total) {
-  return Math.max(1, Math.ceil(total / ISSUES_PER_PAGE));
+export function pageCount(total, perPage = ISSUES_PER_PAGE) {
+  return Math.max(1, Math.ceil(total / perPage));
 }
 
 // One page of issues; a page past either end shows the nearest one.
@@ -200,10 +201,10 @@ export function activeFirst(runs) {
   return [...runs.filter(going), ...runs.filter((r) => !going(r))];
 }
 
-// The latest 30 workflow runs, of one workflow when its id is given, through the REST API
-// (`gh run list` has no actor field).
-export function runsArgs(repo, workflow) {
-  return ["api", `repos/${repo}/actions/${workflow ? `workflows/${workflow}/` : ""}runs?per_page=30`];
+// One page (from 0, newest first) of workflow runs, of one workflow when its id is given,
+// through the REST API (`gh run list` has no actor field).
+export function runsArgs(repo, workflow, page = 0) {
+  return ["api", `repos/${repo}/actions/${workflow ? `workflows/${workflow}/` : ""}runs?per_page=${RUNS_PER_PAGE}${page ? `&page=${page + 1}` : ""}`];
 }
 
 export function workflowsArgs(repo) {

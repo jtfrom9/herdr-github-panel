@@ -240,6 +240,18 @@ test("runsArgs asks the REST API for the latest 30 runs of a repo", () => {
   assert.deepEqual(runsArgs("i-eight/zoo", ""), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
 });
 
+test("runsArgs asks for an older page, counted from 0, with or without a workflow", () => {
+  assert.deepEqual(runsArgs("i-eight/zoo", "", 0), ["api", "repos/i-eight/zoo/actions/runs?per_page=30"]);
+  assert.deepEqual(runsArgs("i-eight/zoo", "", 1), ["api", "repos/i-eight/zoo/actions/runs?per_page=30&page=2"]);
+  assert.deepEqual(runsArgs("i-eight/zoo", "308468073", 4), ["api", "repos/i-eight/zoo/actions/workflows/308468073/runs?per_page=30&page=5"]);
+});
+
+test("pageCount takes another page size, for runs", () => {
+  assert.equal(pageCount(0, 30), 1);
+  assert.equal(pageCount(30, 30), 1);
+  assert.equal(pageCount(31, 30), 2);
+});
+
 test("workflows: the repo's active ones, by name, ids as strings", () => {
   assert.deepEqual(workflowsArgs("i-eight/zoo"), ["api", "repos/i-eight/zoo/actions/workflows?per_page=100"]);
   assert.deepEqual(fromApiWorkflows({ workflows: [

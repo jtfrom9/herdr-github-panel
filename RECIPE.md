@@ -48,7 +48,9 @@ toggles it to the right of the focused pane in any layout.
     row with a rule, and the text-search hits not in the tree. Pages count it all.
   - **Actions**: a row of chips like the Issues ones, **All** first, then each
     active workflow by name; the chosen one keeps only its runs, and choosing
-    it again goes back to All. Then the last 30 runs, the running and queued ones first (`activeFirst`; a queued run with a running job counts), each group newest first: a mark by state (● running `working`, ○ queued,
+    it again goes back to All. Then the runs, 30 a page (newest page first), the running and queued
+    ones first within a page (`activeFirst`; a queued run with a running job counts); the
+    header shows ◀ `page/pages` ▶. Each run: a mark by state (● running `working`, ○ queued,
     ✓ success `ansi2`, ✕ failure `ansi1`, ⊘ cancelled, – skipped), `#number` in
     `dim` (the workflow's run number; `#170·2` for a second attempt), the run
     title, then its time: running, an outlined pill in the state's color with
@@ -88,7 +90,7 @@ toggles it to the right of the focused pane in any layout.
   terminal's location is kept. For a folder not seen before, `gh repo view
   --json nameWithOwner,url` and `git rev-parse --show-toplevel` run there once;
   the answer is kept per folder (a "not a repository" answer for 60 s).
-- **Cache:** each repository's sections, issue page and search are kept while
+- **Cache:** each repository's sections, issue and run pages and search are kept while
   the panel lives; switching to a repo shows its cache at once. A load still
   running when the panel moves on lands in its own repo's cache.
 - **Refresh:** checked every 2 s, for open sections and always for Actions (its band shows the live run): a section reloads
@@ -100,7 +102,8 @@ toggles it to the right of the focused pane in any layout.
   (dropping what it showed) and returns Issues to page 1. While a run is going
   the panel redraws every 2 s so its time ticks. Pinned searches are stored per
   repository (`pins:<owner/repo>`), as is the chosen workflow's id
-  (`workflow:<owner/repo>`); choosing one reloads Actions. Loads never repeat within
+  (`workflow:<owner/repo>`); choosing one reloads Actions at page 1.
+  Another run page is loaded when asked for, and refreshed like page 1. Loads never repeat within
   10 s unless forced.
 - **Queries:**
   `gh pr list --state open --limit 200 --json number,title,state,author,headRefName,isDraft,reviewDecision,updatedAt,url,statusCheckRollup,body`
@@ -114,7 +117,8 @@ toggles it to the right of the focused pane in any layout.
   most, flattened parent-first by `treeRows` (`fromApiIssue` maps REST issues),
   alongside the usual issue search, merged by `withMentions`;
   runs: `gh api repos/<owner/repo>/actions/runs?per_page=30` (`gh run list`
-  has no actor), mapped by `fromApiRuns`; who ran it is `triggering_actor`
+  has no actor; `&page=<n>` from page 2, pages counted from `total_count`),
+  mapped by `fromApiRuns`; who ran it is `triggering_actor`
   (the re-runner for a re-run), else `actor`; a stopped run's `updated_at`
   is when it ended; with a workflow chosen,
   `.../actions/workflows/<id>/runs?per_page=30`, so its runs show however old;
@@ -174,7 +178,7 @@ toggles it to the right of the focused pane in any layout.
 - `herdr-app check mods/github-panel` passes.
 - `ctrl-shift-h` in a repo's terminal opens the panel on the right with the
   repo's name and Pull requests, Issues, Actions top to bottom; again closes it.
-- Section headers collapse and expand; Issues pages by 10 with ◀ ▶ and
+- Section headers collapse and expand; Issues pages by 10 with ◀ ▶ (Actions by 30) and
   searches with Enter; 📌 pins a search and its chip runs it; Open | Closed
   switches PRs and issues; a PR or issue click shows its description, ↗ opens it.
 - A running workflow's time counts up; a finished one says how long ago it

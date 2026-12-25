@@ -1,5 +1,5 @@
 // GitHub Panel: the focused terminal's repo on GitHub, in a pane — open pull requests,
-// issue search (10 a page) and workflow runs, in collapsible sections, through the `gh` CLI.
+// issue search (10 a page) and workflow runs (30 a page), in collapsible sections, through the `gh` CLI.
 // Two roles:
 //   pane copy     `pane.split {mod: "github-panel"}`: the panel;
 //   overlay copy  `mod.open:github-panel` (a key): toggles the panel's pane in the shown tab,
@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, exec, theme, run, props, settings, shared, setShared, closeOverlay, window, nextCommand, layout } from "herdr";
-import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, activeSummary, activeFirst, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
+import { runState, anyActive, checksState, ago, issueArgs, prArgs, pageCount, pageOf, RUNS_PER_PAGE, cleanBody, normPath, agentsSettled, isStale, prMark, pinned, unpinned, runTime, activeSummary, activeFirst, sectionSize, headerMod, runsArgs, fromApiRuns, issueNumber, fromApiIssue, treeRows, withMentions, subsLabel, jobsArgs, fromApiJobs, jobTime, stepsShown, stepProgress, jobsDue, strandedPanes, withJobs, labelQuery, workflowsArgs, fromApiWorkflows } from "./model.js";
 
 const MOD = "github-panel";
 const PANE_HEADER = `pane-header:${MOD}`; // shared: what a pane header mod may show for this panel
@@ -227,7 +227,7 @@ export default class GithubPanel extends View {
     this.repo = found.repo; this.root = found.root; this.error = null;
     let entry = this.cache.get(name);
     if (!entry) {
-      entry = { data: {}, errors: {}, loading: {}, fetchedAt: {}, keys: {}, page: 0, cwd: found.root, on: found.on };
+      entry = { data: {}, errors: {}, loading: {}, fetchedAt: {}, keys: {}, page: 0, runsPage: 0, runsTotal: 0, cwd: found.root, on: found.on };
       this.cache.set(name, entry);
     }
     this.cur = entry;
@@ -248,10 +248,14 @@ export default class GithubPanel extends View {
     cx.spawn(async (cx) => {
       try {
         const at = { cwd: entry.cwd, on: entry.on };
-        const rows = args[0] === "issue-tree" ? await numberSearch(args, at)
-          : section === "actions" ? fromApiRuns(await gh(args, at)) : await gh(args, at);
-        entry.data[section] = rows ?? []; entry.errors[section] = null;
+        const got = args[0] === "issue-tree" ? await numberSearch(args, at) : await gh(args, at);
+        entry.data[section] = (section === "actions" ? fromApiRuns(got) : got) ?? []; entry.errors[section] = null;
         if (section === "issues") entry.page = Math.min(entry.page, pageCount(entry.data.issues.length) - 1);
+        if (section === "actions") {
+          entry.runsTotal = got?.total_count ?? 0;
+          // past the end (runs were deleted): the last page, loaded by the check below
+          entry.runsPage = Math.min(entry.runsPage, pageCount(entry.runsTotal, RUNS_PER_PAGE) - 1);
+        }
       } catch (e) {
         entry.errors[section] = String(e.message ?? e);
       } finally {
@@ -277,7 +281,7 @@ export default class GithubPanel extends View {
   // The query for a section. A search that is just an issue number asks for that issue's
   // tree (any state) plus the text search for issues mentioning it; see numberSearch.
   argsFor(section) {
-    if (section === "actions") return runsArgs(this.repo?.nameWithOwner, this.workflow);
+    if (section === "actions") return runsArgs(this.repo?.nameWithOwner, this.workflow, this.cur?.runsPage);
     if (section === "prs") return prArgs(this.state.prs);
     const n = issueNumber(this.query);
     const search = issueArgs(this.query, this.state.issues);
@@ -322,6 +326,16 @@ export default class GithubPanel extends View {
 
   setWorkflow(id, cx) {
     localStorage.setItem(`workflow:${this.repo?.nameWithOwner}`, id);
+    if (this.cur) { this.cur.runsPage = 0; this.cur.runsTotal = 0; }
+    this.reloadRuns(cx);
+  }
+
+  setRunsPage(page, cx) {
+    this.cur.runsPage = page;
+    this.reloadRuns(cx);
+  }
+
+  reloadRuns(cx) {
     this.invalidateIfChanged("actions");
     this.load("actions", cx, true);
     cx.notify();
@@ -359,6 +373,15 @@ export default class GithubPanel extends View {
       .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.repo?.nameWithOwner ?? "GitHub"))
       .child(this.iconBtn("gh-refresh", "↻", t, (cx) => this.refreshAll(cx), Boolean(this.repo)))
       .child(this.iconBtn("gh-close", "×", t, () => { const own = ownPane(); if (own) run("pane.close", { pane: own.pane }); }));
+  }
+
+  // ◀ page/pages ▶, in a header; `go` gets the page to show (from 0).
+  pager(section, page, pages, t, go) {
+    return [
+      this.iconBtn(`${section}-prev`, "◀", t, (cx) => go(page - 1, cx), page > 0),
+      div().text_size(11).text_color(t.foreground).child(`${page + 1}/${pages}`),
+      this.iconBtn(`${section}-next`, "▶", t, (cx) => go(page + 1, cx), page < pages - 1),
+    ];
   }
 
   // Open | Closed, in a PR or Issues header.
@@ -588,12 +611,13 @@ export default class GithubPanel extends View {
     if (!Array.isArray(readers) || !readers.includes(headerMod(layout()))) root.child(this.header(t));
     if (!this.cur) return root.child(this.empty(this.error ?? "Looking for the repository…", t));
 
-    const issues = this.data.issues, pages = pageCount(issues?.length ?? 0);
-    const paging = issues?.length > 0 ? [
-      this.iconBtn("issues-prev", "◀", ON_BAND, (cx) => { this.page--; cx.notify(); }, this.page > 0),
-      div().text_size(11).text_color(ON_BAND.foreground).child(`${this.page + 1}/${pages}`),
-      this.iconBtn("issues-next", "▶", ON_BAND, (cx) => { this.page++; cx.notify(); }, this.page < pages - 1),
-    ] : [];
+    const issues = this.data.issues;
+    const paging = issues?.length > 0
+      ? this.pager("issues", this.page, pageCount(issues.length), ON_BAND, (n, cx) => { this.page = n; cx.notify(); }) : [];
+    // from the total, not the rows, so it stays while a page loads
+    const { runsPage, runsTotal } = this.cur;
+    const runsPaging = runsTotal > 0
+      ? this.pager("actions", runsPage, pageCount(runsTotal, RUNS_PER_PAGE), ON_BAND, (n, cx) => this.setRunsPage(n, cx)) : [];
     // Open sections share the height 2:6:2, each between its least height and its content's
     // (sectionSize). overflow_y_scroll() wraps its element, so flex sizing is set on a plain
     // outer box and the scrolled list fills it absolutely (as the changes mod does).
@@ -609,7 +633,7 @@ export default class GithubPanel extends View {
     const parts = {
       prs: [this.sectionHeader("prs", this.data.prs?.length, [this.stateSwitch("prs", ON_BAND)]), () => this.prsBody(t)],
       issues: [this.sectionHeader("issues", issues?.length, [...paging, this.stateSwitch("issues", ON_BAND)]), () => this.issuesBody(t)],
-      actions: [this.sectionHeader("actions", null, [], this.activeBadge()), () => this.actionsBody(t)],
+      actions: [this.sectionHeader("actions", null, runsPaging, this.activeBadge()), () => this.actionsBody(t)],
     };
     const body = v_flex().flex_1().min_h(0).overflow_hidden();
     for (const s of SECTIONS) {

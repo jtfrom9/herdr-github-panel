@@ -31,7 +31,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | `ctrl-shift-h` | Open the panel to the right of the focused pane; again to close it |
 | Section header | Collapse or expand Pull requests / Issues / Actions (remembered) |
 | Click a PR or issue | Show its description below it; click again to hide |
-| Workflow chips in Actions | Show only that workflow's latest 30 runs (remembered per repository); **All**, or the chosen chip again, shows every workflow |
+| Workflow chips in Actions | Show only that workflow's runs (remembered per repository); **All**, or the chosen chip again, shows every workflow |
 | Click an Actions run | Show its jobs below it, and the steps of a running or failed job, updating while it runs; click again to hide |
 | ↗ on a row | Open it in the browser (on a job: its log) |
 | Open / Closed in the PR and Issues headers | Switch between open and closed (closed PRs include merged ones; the latest 50) |
@@ -39,6 +39,7 @@ Then merge `keys.json` into `~/.config/herdr-app/keys.json` (it adds
 | Issue label | Searches for that label's issues (`label:"refactor"`) |
 | 📌 next to the search box | Pin the typed search for this repository; click a pinned chip to run it, × to unpin; the first chip, **All**, is always there and clears the search |
 | ◀ ▶ in the Issues header | Page through issues, 10 at a time |
+| ◀ ▶ in the Actions header | Page back through older runs, 30 at a time |
 | ↻ / × | Refresh every open section now / close the panel (in the panel's header, or in the pane header if its mod shows them) |
 
 All open pull requests are listed. A running workflow shows a live `▶ 3m12s`
